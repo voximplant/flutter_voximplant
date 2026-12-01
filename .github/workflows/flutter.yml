@@ -3,26 +3,23 @@ name: Flutter CI
 on:
   push:
     branches:
-      - main
+      - master
     paths:
-      - '**/lib/**'
-      - '**/pubspec.yaml'
-      - '**/analysis_options.yaml'
+      - 'packages/**'
+      - 'example/**'
       - '.github/workflows/flutter.yml'
   pull_request:
     paths:
-      - '**/lib/**'
-      - '**/pubspec.yaml'
-      - '**/analysis_options.yaml'
+      - 'packages/**'
+      - 'example/**'
       - '.github/workflows/flutter.yml'
   workflow_dispatch:
 
 jobs:
-  analyze-plugin:
-    name: Plugin Lint & Analyze
+  analyze:
+    name: Analyze
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -33,23 +30,27 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Flutter Version Info
-        run: flutter doctor -v
+      - name: Analyze packages
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            if [ -f "${dir}pubspec.yaml" ]; then
+              echo "==> $dir"
+              (cd "$dir" && flutter pub get && dart format --output=none --set-exit-if-changed lib && flutter analyze lib)
+            fi
+          done
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Analyze example
+        working-directory: example
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib
+          flutter analyze lib
 
-      - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib
-
-      - name: Analyze code
-        run: flutter analyze lib
-
-  analyze-example:
-    name: Example Lint & Analyze
+  test-dart:
+    name: Dart tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -60,17 +61,100 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Flutter Version Info
-        run: flutter doctor -v
+      - name: Run package tests
+        run: |
+          set -euo pipefail
+          for dir in \
+            packages/flutter_voximplant_core_platform_interface \
+            packages/flutter_voximplant_core \
+            packages/flutter_voximplant; do
+            echo "==> $dir"
+            (cd "$dir" && flutter pub get && flutter test)
+          done
 
-      - name: Install dependencies
-        working-directory: example
-        run: flutter pub get
+  pigeon:
+    name: Pigeon codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
-      - name: Check formatting
-        working-directory: example
-        run: dart format --output=none --set-exit-if-changed lib
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
 
-      - name: Analyze code
+      - name: Regenerate and verify Pigeon outputs
+        working-directory: packages/flutter_voximplant_core
+        run: |
+          flutter pub get
+          dart run pigeon --input pigeon/core_api.dart
+          git -C ../.. diff --exit-code
+
+  build-android:
+    name: Build example (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build APK
         working-directory: example
-        run: flutter analyze lib
+        run: |
+          flutter pub get
+          flutter build apk --debug
+
+  build-ios:
+    name: Build example (iOS, no codesign)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build iOS
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build ios --no-codesign
+
+  build-macos:
+    name: Build example (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build macOS
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build macos
