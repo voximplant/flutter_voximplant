@@ -5,11 +5,9 @@
 *.swp
 .DS_Store
 .atom/
-.build/
 .buildlog/
 .history
 .svn/
-.swiftpm/
 migrate_working_dir/
 
 # IntelliJ
@@ -18,15 +16,48 @@ migrate_working_dir/
 *.iws
 .idea/
 
-# VS Code
-.vscode/
 
-# Mac
-.DS_Store
+# Flutter / Dart / Pub
+# https://dart.dev/guides/libraries/private-files#pubspeclock
+pubspec.lock
+!example/pubspec.lock
 
-/pubspec.lock
-**/doc/api/
+.packages
+.pub/
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
-/build/
-/coverage/
+.flutter-plugins-dependencies.json
+doc/api/
+build/
+coverage/
+
+# Android (implementation packages + example)
+**/.gradle/
+**/.cxx/
+**/local.properties
+**/keystore.properties
+**/captures/
+
+# iOS / macOS (implementation packages + example)
+**/.symlinks/
+**/Pods/
+**/Podfile.lock
+**/.swiftpm/
+**/xcuserdata/
+**/DerivedData/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/App.framework/
+**/Flutter/Flutter.framework/
+**/Flutter/Flutter.podspec
+**/Flutter/flutter_assets/
+flutter_export_environment.sh
+GeneratedPluginRegistrant.*
+generated_plugin_registrant.*
+**/generated_plugins.cmake
+ServiceDefinitions.json
+
+# SwiftPM build artifacts
+.build/
