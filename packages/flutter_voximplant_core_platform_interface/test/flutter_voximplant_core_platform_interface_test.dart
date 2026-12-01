@@ -3,9 +3,6 @@ import 'package:flutter_voximplant_core_platform_interface/flutter_voximplant_co
 
 void main() {
   test('default instance is placeholder', () {
-    expect(
-      FlutterVoximplantCorePlatform.instance.isBuiltInPlaceholder,
-      isTrue,
-    );
+    expect(FlutterVoximplantCorePlatform.instance.isBuiltInPlaceholder, isTrue);
   });
 }

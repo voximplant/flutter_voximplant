@@ -4,10 +4,7 @@ import 'package:flutter_voximplant_core_platform_interface/flutter_voximplant_co
 
 void main() {
   test('placeholder platform is default', () {
-    expect(
-      FlutterVoximplantCorePlatform.instance.isBuiltInPlaceholder,
-      isTrue,
-    );
+    expect(FlutterVoximplantCorePlatform.instance.isBuiltInPlaceholder, isTrue);
   });
 
   test('ensurePlatformRegistered swaps pigeon implementation', () {
