@@ -53,6 +53,7 @@ coverage/
 **/Flutter/Flutter.framework/
 **/Flutter/Flutter.podspec
 **/Flutter/flutter_assets/
+Package.resolved
 flutter_export_environment.sh
 GeneratedPluginRegistrant.*
 generated_plugin_registrant.*
