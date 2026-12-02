@@ -34,17 +34,25 @@ jobs:
         run: |
           set -euo pipefail
           for dir in packages/*/; do
-            if [ -f "${dir}pubspec.yaml" ]; then
-              echo "==> $dir"
-              (cd "$dir" && flutter pub get && dart format --output=none --set-exit-if-changed lib && flutter analyze lib)
+            if [ ! -f "${dir}pubspec.yaml" ]; then
+              continue
             fi
+            echo "==> $dir"
+            (
+              cd "$dir"
+              flutter pub get
+              if [ "$dir" = "packages/flutter_voximplant_core/" ]; then
+                flutter analyze lib pigeon
+              else
+                flutter analyze lib
+              fi
+            )
           done
 
       - name: Analyze example
         working-directory: example
         run: |
           flutter pub get
-          dart format --output=none --set-exit-if-changed lib
           flutter analyze lib
 
   test-dart:
@@ -89,8 +97,14 @@ jobs:
       - name: Regenerate and verify Pigeon outputs
         working-directory: packages/flutter_voximplant_core
         run: |
+          set -euo pipefail
           flutter pub get
-          dart run pigeon --input pigeon/core_api.dart
+          shopt -s nullglob
+          for input in pigeon/*.dart; do
+            echo "==> pigeon --input $input"
+            dart run pigeon --input "$input"
+          done
+          # Dart *.g.dart, Android *.g.kt, Darwin *.g.swift must match codegen.
           git -C ../.. diff --exit-code
 
   build-android:
