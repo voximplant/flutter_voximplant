@@ -1,5 +1,4 @@
 import Foundation
-import os
 #if os(iOS)
   import Flutter
   import VoximplantCore
@@ -126,7 +125,7 @@ final class AudioDeviceHostApiImpl: AudioDeviceHostApi {
       do {
         try await flutterApi.onOutputDevicesChanged(devices: devices)
       } catch {
-        Self.log.error("Failed to send the audio device list: \(error, privacy: .public)")
+        NSLog("Failed to send the audio device list: \(error)")
       }
     }
   }
@@ -136,15 +135,10 @@ final class AudioDeviceHostApiImpl: AudioDeviceHostApi {
       do {
         try await flutterApi.onSelectedOutputDeviceChanged(device: device)
       } catch {
-        Self.log.error("Failed to send the selected audio device: \(error, privacy: .public)")
+        NSLog("Failed to send the selected audio device: \(error)")
       }
     }
   }
-
-  private static let log = Logger(
-    subsystem: "com.voximplant.flutter_voximplant_darwin",
-    category: "AudioDevice"
-  )
 
   private static func pigeonError(_ code: AudioDeviceErrorCode, _ message: String) -> PigeonError {
     PigeonError(code: code.rawValue, message: message, details: nil)
