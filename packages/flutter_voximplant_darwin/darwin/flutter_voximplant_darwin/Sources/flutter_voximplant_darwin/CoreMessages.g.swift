@@ -55,6 +55,10 @@ private func wrapError(_ error: Any) -> [Any?] {
   ]
 }
 
+private func createConnectionError(withChannelName channelName: String) -> PigeonError {
+  return PigeonError(code: "channel-error", message: "Unable to establish connection on channel: '\(channelName)'.", details: "")
+}
+
 enum CoreMessagesPigeonInternal {
   static func isNullish(_ value: Any?) -> Bool {
     guard let innerValue = value else {
@@ -67,6 +71,115 @@ enum CoreMessagesPigeonInternal {
 
     return innerValue is NSNull
   }
+  static func doubleEquals(_ lhs: Double, _ rhs: Double) -> Bool {
+    return (lhs.isNaN && rhs.isNaN) || lhs == rhs
+  }
+
+  static func doubleHash(_ value: Double, _ hasher: inout Hasher) {
+    if value.isNaN {
+      hasher.combine(0x7FF8000000000000)
+    } else {
+      // Normalize -0.0 to 0.0
+      hasher.combine(value == 0 ? 0 : value)
+    }
+  }
+
+  static func deepEquals(_ lhs: Any?, _ rhs: Any?) -> Bool {
+    let cleanLhs = nilOrValue(lhs) as Any?
+    let cleanRhs = nilOrValue(rhs) as Any?
+    switch (cleanLhs, cleanRhs) {
+    case (nil, nil):
+      return true
+
+    case (nil, _), (_, nil):
+      return false
+
+    case (let lhs as AnyObject, let rhs as AnyObject) where lhs === rhs:
+      return true
+
+    case is (Void, Void):
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Double], [Double]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !doubleEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Any?], [Any?]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !deepEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsDictionary, let rhsDictionary) as ([AnyHashable: Any?], [AnyHashable: Any?]):
+      guard lhsDictionary.count == rhsDictionary.count else { return false }
+      for (lhsKey, lhsValue) in lhsDictionary {
+        var found = false
+        for (rhsKey, rhsValue) in rhsDictionary {
+          if deepEquals(lhsKey, rhsKey) {
+            if deepEquals(lhsValue, rhsValue) {
+              found = true
+              break
+            } else {
+              return false
+            }
+          }
+        }
+        if !found { return false }
+      }
+      return true
+
+    case (let lhs as Double, let rhs as Double):
+      return doubleEquals(lhs, rhs)
+
+    case (let lhsHashable, let rhsHashable) as (AnyHashable, AnyHashable):
+      return lhsHashable == rhsHashable
+
+    default:
+      return false
+    }
+  }
+
+  static func deepHash(value: Any?, hasher: inout Hasher) {
+    let cleanValue = nilOrValue(value) as Any?
+    if let cleanValue = cleanValue {
+      if let doubleValue = cleanValue as? Double {
+        doubleHash(doubleValue, &hasher)
+      } else if let valueList = cleanValue as? [Any?] {
+        for item in valueList {
+          deepHash(value: item, hasher: &hasher)
+        }
+      } else if let valueList = cleanValue as? [Double] {
+        for item in valueList {
+          doubleHash(item, &hasher)
+        }
+      } else if let valueDict = cleanValue as? [AnyHashable: Any?] {
+        var result = 0
+        for (key, value) in valueDict {
+          var entryKeyHasher = Hasher()
+          deepHash(value: key, hasher: &entryKeyHasher)
+          var entryValueHasher = Hasher()
+          deepHash(value: value, hasher: &entryValueHasher)
+          result = result &+ ((entryKeyHasher.finalize() &* 31) ^ entryValueHasher.finalize())
+        }
+        hasher.combine(result)
+      } else if let hashableValue = cleanValue as? AnyHashable {
+        hasher.combine(hashableValue)
+      } else {
+        hasher.combine(String(describing: cleanValue))
+      }
+    } else {
+      hasher.combine(0)
+    }
+  }
+
 }
 
 private func nilOrValue<T>(_ value: Any?) -> T? {
@@ -75,10 +188,89 @@ private func nilOrValue<T>(_ value: Any?) -> T? {
 }
 
 
+enum AudioDeviceTypePigeon: Int, CaseIterable {
+  case bluetooth = 0
+  case earpiece = 1
+  case speaker = 2
+  case wiredHeadset = 3
+  case usbHeadset = 4
+  case unspecified = 5
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct OutputAudioDevicePigeon: Hashable, CustomStringConvertible {
+  var id: String
+  var name: String
+  var type: AudioDeviceTypePigeon
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> OutputAudioDevicePigeon? {
+    let id = pigeonVar_list[0] as! String
+    let name = pigeonVar_list[1] as! String
+    let type = pigeonVar_list[2] as! AudioDeviceTypePigeon
+
+    return OutputAudioDevicePigeon(
+      id: id,
+      name: name,
+      type: type
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      id,
+      name,
+      type,
+    ]
+  }
+  static func == (lhs: OutputAudioDevicePigeon, rhs: OutputAudioDevicePigeon) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CoreMessagesPigeonInternal.deepEquals(lhs.id, rhs.id) && CoreMessagesPigeonInternal.deepEquals(lhs.name, rhs.name) && CoreMessagesPigeonInternal.deepEquals(lhs.type, rhs.type)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("OutputAudioDevicePigeon")
+    CoreMessagesPigeonInternal.deepHash(value: id, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: name, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: type, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "OutputAudioDevicePigeon(id: \(String(describing: id)), name: \(String(describing: name)), type: \(String(describing: type)))"
+  }
+}
+
 private class CoreMessagesPigeonCodecReader: FlutterStandardReader {
+  override func readValue(ofType type: UInt8) -> Any? {
+    switch type {
+    case 129:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return AudioDeviceTypePigeon(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 130:
+      return OutputAudioDevicePigeon.fromList(self.readValue() as! [Any?])
+    default:
+      return super.readValue(ofType: type)
+    }
+  }
 }
 
 private class CoreMessagesPigeonCodecWriter: FlutterStandardWriter {
+  override func writeValue(_ value: Any) {
+    if let value = value as? AudioDeviceTypePigeon {
+      super.writeByte(129)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? OutputAudioDevicePigeon {
+      super.writeByte(130)
+      super.writeValue(value.toList())
+    } else {
+      super.writeValue(value)
+    }
+  }
 }
 
 private class CoreMessagesPigeonCodecReaderWriter: FlutterStandardReaderWriter {
@@ -94,6 +286,7 @@ private class CoreMessagesPigeonCodecReaderWriter: FlutterStandardReaderWriter {
 class CoreMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
   static let shared = CoreMessagesPigeonCodec(readerWriter: CoreMessagesPigeonCodecReaderWriter())
 }
+
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol CoreHostApi {
@@ -118,6 +311,107 @@ class CoreHostApiSetup {
       }
     } else {
       initializeChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol AudioDeviceHostApi {
+  func startObserving() throws
+  func selectOutputDevice(id: String) async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class AudioDeviceHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { CoreMessagesPigeonCodec.shared }
+  /// Sets up an instance of `AudioDeviceHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: AudioDeviceHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let startObservingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.AudioDeviceHostApi.startObserving\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startObservingChannel.setMessageHandler { _, reply in
+        do {
+          try api.startObserving()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      startObservingChannel.setMessageHandler(nil)
+    }
+    let selectOutputDeviceChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.AudioDeviceHostApi.selectOutputDevice\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      selectOutputDeviceChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.selectOutputDevice(id: idArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      selectOutputDeviceChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol AudioDeviceFlutterApiProtocol {
+  @MainActor func onOutputDevicesChanged(devices devicesArg: [OutputAudioDevicePigeon]) async throws
+  @MainActor func onSelectedOutputDeviceChanged(device deviceArg: OutputAudioDevicePigeon?) async throws
+}
+class AudioDeviceFlutterApi: AudioDeviceFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: CoreMessagesPigeonCodec {
+    return CoreMessagesPigeonCodec.shared
+  }
+  @MainActor func onOutputDevicesChanged(devices devicesArg: [OutputAudioDevicePigeon]) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_core.AudioDeviceFlutterApi.onOutputDevicesChanged\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([devicesArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onSelectedOutputDeviceChanged(device deviceArg: OutputAudioDevicePigeon?) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_core.AudioDeviceFlutterApi.onSelectedOutputDeviceChanged\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([deviceArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
     }
   }
 }

@@ -74,6 +74,8 @@ kotlin {
 dependencies {
     implementation(platform("com.voximplant:android-sdk-bom:3.4.0"))
     implementation("com.voximplant:android-sdk-core")
+    api("com.voximplant:annotations:0.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.core:core-ktx:1.15.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
