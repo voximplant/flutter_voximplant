@@ -17,3 +17,39 @@ import 'package:pigeon/pigeon.dart';
 abstract class CoreHostApi {
   void initialize();
 }
+
+enum AudioDeviceTypePigeon {
+  bluetooth,
+  earpiece,
+  speaker,
+  wiredHeadset,
+  usbHeadset,
+  unspecified,
+}
+
+class OutputAudioDevicePigeon {
+  OutputAudioDevicePigeon({
+    required this.id,
+    required this.name,
+    required this.type,
+  });
+
+  String id;
+  String name;
+  AudioDeviceTypePigeon type;
+}
+
+@HostApi()
+abstract class AudioDeviceHostApi {
+  void startObserving();
+
+  @async
+  void selectOutputDevice(String id);
+}
+
+@FlutterApi()
+abstract class AudioDeviceFlutterApi {
+  void onOutputDevicesChanged(List<OutputAudioDevicePigeon> devices);
+
+  void onSelectedOutputDeviceChanged(OutputAudioDevicePigeon? device);
+}
