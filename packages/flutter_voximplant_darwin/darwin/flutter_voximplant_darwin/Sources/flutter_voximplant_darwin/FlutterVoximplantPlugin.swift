@@ -19,5 +19,8 @@ public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
     let api = CoreHostApiImpl()
     CoreHostApiSetup.setUp(binaryMessenger: messenger, api: api)
     try? api.initialize()
+    let calls = CallsHostApiImpl()
+    CallsHostApiSetup.setUp(binaryMessenger: messenger, api: calls)
+    try? calls.initialize()
   }
 }

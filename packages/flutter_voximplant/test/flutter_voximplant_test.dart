@@ -5,4 +5,8 @@ void main() {
   test('export VICore', () {
     expect(VICore, isNotNull);
   });
+
+  test('export VICalls', () {
+    expect(VICalls, isNotNull);
+  });
 }
