@@ -41,7 +41,7 @@ jobs:
             (
               cd "$dir"
               flutter pub get
-              if [ "$dir" = "packages/flutter_voximplant_core/" ]; then
+              if [ "$dir" = "packages/flutter_voximplant_core/" ] || [ "$dir" = "packages/flutter_voximplant_calls/" ]; then
                 flutter analyze lib pigeon
               else
                 flutter analyze lib
@@ -74,7 +74,9 @@ jobs:
           set -euo pipefail
           for dir in \
             packages/flutter_voximplant_core_platform_interface \
+            packages/flutter_voximplant_calls_platform_interface \
             packages/flutter_voximplant_core \
+            packages/flutter_voximplant_calls \
             packages/flutter_voximplant; do
             echo "==> $dir"
             (cd "$dir" && flutter pub get && flutter test)
@@ -95,17 +97,22 @@ jobs:
           cache: true
 
       - name: Regenerate and verify Pigeon outputs
-        working-directory: packages/flutter_voximplant_core
         run: |
           set -euo pipefail
-          flutter pub get
-          shopt -s nullglob
-          for input in pigeon/*.dart; do
-            echo "==> pigeon --input $input"
-            dart run pigeon --input "$input"
+          for dir in packages/flutter_voximplant_core packages/flutter_voximplant_calls; do
+            echo "==> $dir"
+            (
+              cd "$dir"
+              flutter pub get
+              shopt -s nullglob
+              for input in pigeon/*.dart; do
+                echo "==> pigeon --input $input"
+                dart run pigeon --input "$input"
+              done
+            )
           done
           # Dart *.g.dart, Android *.g.kt, Darwin *.g.swift must match codegen.
-          git -C ../.. diff --exit-code
+          git diff --exit-code
 
   build-android:
     name: Build example (Android)
