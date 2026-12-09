@@ -76,5 +76,6 @@ dependencies {
     implementation("com.voximplant:android-sdk-core")
     implementation("com.voximplant:android-sdk-calls")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
