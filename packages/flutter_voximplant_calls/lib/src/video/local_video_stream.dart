@@ -12,8 +12,7 @@ abstract class LocalVideoStream extends VideoStream {
 }
 
 final class PigeonLocalVideoStream extends LocalVideoStream {
-  PigeonLocalVideoStream._(VideoSource videoSource, this._id)
-    : super._(videoSource) {
+  PigeonLocalVideoStream._(super.videoSource, this._id) : super._() {
     if (_id.isNotEmpty) {
       _finalizer.attach(this, _id, detach: this);
     }
