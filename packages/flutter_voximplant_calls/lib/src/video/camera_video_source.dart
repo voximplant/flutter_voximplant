@@ -1,10 +1,4 @@
-import '../vicalls.dart';
-import 'camera_device.dart';
-import 'camera_resolution.dart';
-import 'pigeon_camera_video_source.dart';
-import 'video_source.dart';
-import 'video_source_exception.dart';
-import 'video_source_state.dart';
+part of 'video_source.dart';
 
 /// lass that represents a video source that captures frames from the device's camera.
 abstract class CameraVideoSource implements VideoSource {

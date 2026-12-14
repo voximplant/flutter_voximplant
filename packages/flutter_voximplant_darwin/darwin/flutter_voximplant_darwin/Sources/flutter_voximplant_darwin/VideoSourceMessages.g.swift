@@ -190,6 +190,11 @@ enum VideoSourceStopReasonDto: Int, CaseIterable {
   case internalError = 2
 }
 
+enum VideoScaleTypeDto: Int, CaseIterable {
+  case fit = 0
+  case fill = 1
+}
+
 enum VideoSourceErrorCodeDto: Int, CaseIterable {
   case notInitialized = 0
   case cameraError = 1
@@ -365,14 +370,20 @@ private class VideoSourceMessagesPigeonCodecReader: FlutterStandardReader {
     case 132:
       let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
       if let enumResultAsInt = enumResultAsInt {
-        return VideoSourceErrorCodeDto(rawValue: enumResultAsInt)
+        return VideoScaleTypeDto(rawValue: enumResultAsInt)
       }
       return nil
     case 133:
-      return CameraResolutionDto.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return VideoSourceErrorCodeDto(rawValue: enumResultAsInt)
+      }
+      return nil
     case 134:
-      return CameraDeviceDto.fromList(self.readValue() as! [Any?])
+      return CameraResolutionDto.fromList(self.readValue() as! [Any?])
     case 135:
+      return CameraDeviceDto.fromList(self.readValue() as! [Any?])
+    case 136:
       return VideoSourceStateDto.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -391,17 +402,20 @@ private class VideoSourceMessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? VideoSourceStopReasonDto {
       super.writeByte(131)
       super.writeValue(value.rawValue)
-    } else if let value = value as? VideoSourceErrorCodeDto {
+    } else if let value = value as? VideoScaleTypeDto {
       super.writeByte(132)
       super.writeValue(value.rawValue)
-    } else if let value = value as? CameraResolutionDto {
+    } else if let value = value as? VideoSourceErrorCodeDto {
       super.writeByte(133)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDeviceDto {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? CameraResolutionDto {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? VideoSourceStateDto {
+    } else if let value = value as? CameraDeviceDto {
       super.writeByte(135)
+      super.writeValue(value.toList())
+    } else if let value = value as? VideoSourceStateDto {
+      super.writeByte(136)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -423,13 +437,14 @@ class VideoSourceMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Se
   static let shared = VideoSourceMessagesPigeonCodec(readerWriter: VideoSourceMessagesPigeonCodecReaderWriter())
 }
 
+
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol CameraVideoSourceHostApi {
   func getVideoSourceState() throws -> VideoSourceStateDto
   func getCameraDevices() throws -> [CameraDeviceDto]
   func getSelectedCameraDeviceId() throws -> String?
   func getPreferredResolution() throws -> CameraResolutionDto
-  func selectCameraDevice(deviceId: String) throws
+  func selectCameraDevice(deviceId: String) async throws
   func setPreferredResolution(resolution: CameraResolutionDto) throws
 }
 
@@ -496,11 +511,13 @@ class CameraVideoSourceHostApiSetup {
       selectCameraDeviceChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let deviceIdArg = args[0] as! String
-        do {
-          try api.selectCameraDevice(deviceId: deviceIdArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.selectCameraDevice(deviceId: deviceIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -520,6 +537,50 @@ class CameraVideoSourceHostApiSetup {
       }
     } else {
       setPreferredResolutionChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol VideoViewHostApi {
+  func setStream(streamId: String) throws
+  func setScaleType(scale: VideoScaleTypeDto) throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class VideoViewHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { VideoSourceMessagesPigeonCodec.shared }
+  /// Sets up an instance of `VideoViewHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: VideoViewHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let setStreamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setStream\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setStreamChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let streamIdArg = args[0] as! String
+        do {
+          try api.setStream(streamId: streamIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setStreamChannel.setMessageHandler(nil)
+    }
+    let setScaleTypeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setScaleType\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setScaleTypeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let scaleArg = args[0] as! VideoScaleTypeDto
+        do {
+          try api.setScaleType(scale: scaleArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setScaleTypeChannel.setMessageHandler(nil)
     }
   }
 }

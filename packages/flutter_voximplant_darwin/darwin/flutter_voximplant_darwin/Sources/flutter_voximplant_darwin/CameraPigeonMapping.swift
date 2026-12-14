@@ -39,6 +39,14 @@ enum CameraPigeonMapping {
     CameraResolutionDto(width: Int64(size.width), height: Int64(size.height))
   }
 
+  static func videoSourceErrorCode(for error: VIVideoSourceError) -> VideoSourceErrorCodeDto {
+    errorCodeDto(error.type)
+  }
+
+  static func hostCode(for error: VIVideoSourceError) -> String {
+    String(describing: errorCodeDto(error.type))
+  }
+
   static func pigeonError(for error: VIVideoSourceError) -> PigeonError {
     PigeonError(
       code: String(describing: errorCodeDto(error.type)),

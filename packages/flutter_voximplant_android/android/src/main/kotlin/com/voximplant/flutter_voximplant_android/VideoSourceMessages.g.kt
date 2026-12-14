@@ -233,6 +233,19 @@ enum class VideoSourceStopReasonDto(val raw: Int) {
   }
 }
 
+enum class VideoScaleTypeDto(val raw: Int) {
+  FIT(0),
+  FILL(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): VideoScaleTypeDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 enum class VideoSourceErrorCodeDto(val raw: Int) {
   NOT_INITIALIZED(0),
   CAMERA_ERROR(1),
@@ -411,20 +424,25 @@ private open class VideoSourceMessagesPigeonCodec : StandardMessageCodec() {
       }
       132.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          VideoSourceErrorCodeDto.ofRaw(it.toInt())
+          VideoScaleTypeDto.ofRaw(it.toInt())
         }
       }
       133.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          CameraResolutionDto.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          VideoSourceErrorCodeDto.ofRaw(it.toInt())
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CameraDeviceDto.fromList(it)
+          CameraResolutionDto.fromList(it)
         }
       }
       135.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          CameraDeviceDto.fromList(it)
+        }
+      }
+      136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           VideoSourceStateDto.fromList(it)
         }
@@ -446,20 +464,24 @@ private open class VideoSourceMessagesPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.raw.toLong())
       }
-      is VideoSourceErrorCodeDto -> {
+      is VideoScaleTypeDto -> {
         stream.write(132)
         writeValue(stream, value.raw.toLong())
       }
-      is CameraResolutionDto -> {
+      is VideoSourceErrorCodeDto -> {
         stream.write(133)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CameraDeviceDto -> {
+      is CameraResolutionDto -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is VideoSourceStateDto -> {
+      is CameraDeviceDto -> {
         stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is VideoSourceStateDto -> {
+        stream.write(136)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -467,13 +489,14 @@ private open class VideoSourceMessagesPigeonCodec : StandardMessageCodec() {
   }
 }
 
+
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface CameraVideoSourceHostApi {
   fun getVideoSourceState(): VideoSourceStateDto
   fun getCameraDevices(): List<CameraDeviceDto>
   fun getSelectedCameraDeviceId(): String?
   fun getPreferredResolution(): CameraResolutionDto
-  fun selectCameraDevice(deviceId: String)
+  suspend fun selectCameraDevice(deviceId: String)
   fun setPreferredResolution(resolution: CameraResolutionDto)
 
   companion object {
@@ -551,13 +574,15 @@ interface CameraVideoSourceHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val deviceIdArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              api.selectCameraDevice(deviceIdArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              VideoSourceMessagesPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.selectCameraDevice(deviceIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                VideoSourceMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -571,6 +596,59 @@ interface CameraVideoSourceHostApi {
             val resolutionArg = args[0] as CameraResolutionDto
             val wrapped: List<Any?> = try {
               api.setPreferredResolution(resolutionArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              VideoSourceMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface VideoViewHostApi {
+  fun setStream(streamId: String)
+  fun setScaleType(scale: VideoScaleTypeDto)
+
+  companion object {
+    /** The codec used by VideoViewHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      VideoSourceMessagesPigeonCodec()
+    }
+    /** Sets up an instance of `VideoViewHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: VideoViewHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setStream$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val streamIdArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.setStream(streamIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              VideoSourceMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setScaleType$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val scaleArg = args[0] as VideoScaleTypeDto
+            val wrapped: List<Any?> = try {
+              api.setScaleType(scaleArg)
               listOf(null)
             } catch (exception: Throwable) {
               VideoSourceMessagesPigeonUtils.wrapError(exception)

@@ -6,7 +6,7 @@ import '../pigeon/video_source_messages.g.dart';
 import 'calls_pigeon_mapping.dart';
 import 'camera_device.dart';
 import 'camera_resolution.dart';
-import 'camera_video_source.dart';
+import 'video_source.dart';
 import 'pigeon_camera_device.dart';
 import 'video_source_exception.dart';
 import 'video_source_state.dart';

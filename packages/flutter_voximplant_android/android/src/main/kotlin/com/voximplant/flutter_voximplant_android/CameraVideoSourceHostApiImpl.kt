@@ -59,7 +59,7 @@ internal class CameraVideoSourceHostApiImpl(
     )
   }
 
-  override fun selectCameraDevice(deviceId: String) {
+  override suspend fun selectCameraDevice(deviceId: String) {
     val device = CameraVideoSource.cameraDevices.firstOrNull { it.id == deviceId }
       ?: throw FlutterError(
         "cameraNotFound",

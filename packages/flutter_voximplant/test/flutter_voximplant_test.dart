@@ -13,4 +13,12 @@ void main() {
   test('export CameraVideoSource type', () {
     expect(CameraVideoSource, isNotNull);
   });
+
+  test('export video view types', () {
+    expect(VideoStream, isNotNull);
+    expect(LocalVideoStream, isNotNull);
+    expect(RemoteVideoStream, isNotNull);
+    expect(VideoView, isNotNull);
+    expect(VideoScaleType.fit, VideoScaleType.fit);
+  });
 }
