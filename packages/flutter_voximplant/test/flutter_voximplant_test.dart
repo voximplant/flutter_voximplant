@@ -9,4 +9,8 @@ void main() {
   test('export VICalls', () {
     expect(VICalls, isNotNull);
   });
+
+  test('export CameraVideoSource type', () {
+    expect(CameraVideoSource, isNotNull);
+  });
 }
