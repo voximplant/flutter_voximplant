@@ -127,6 +127,11 @@ enum VideoSourceStopReasonDto {
   internalError;
 }
 
+enum VideoScaleTypeDto {
+  fit,
+  fill;
+}
+
 enum VideoSourceErrorCodeDto {
   notInitialized,
   cameraError,
@@ -325,17 +330,20 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is VideoSourceStopReasonDto) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    }    else if (value is VideoSourceErrorCodeDto) {
+    }    else if (value is VideoScaleTypeDto) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    }    else if (value is CameraResolutionDto) {
+    }    else if (value is VideoSourceErrorCodeDto) {
       buffer.putUint8(133);
-      writeValue(buffer, value.encode());
-    }    else if (value is CameraDeviceDto) {
+      writeValue(buffer, value.index);
+    }    else if (value is CameraResolutionDto) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is VideoSourceStateDto) {
+    }    else if (value is CameraDeviceDto) {
       buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    }    else if (value is VideoSourceStateDto) {
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -356,12 +364,15 @@ class _PigeonCodec extends StandardMessageCodec {
         return value == null ? null : VideoSourceStopReasonDto.values[value];
       case 132:
         final value = readValue(buffer) as int?;
-        return value == null ? null : VideoSourceErrorCodeDto.values[value];
+        return value == null ? null : VideoScaleTypeDto.values[value];
       case 133:
-        return CameraResolutionDto.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : VideoSourceErrorCodeDto.values[value];
       case 134:
-        return CameraDeviceDto.decode(readValue(buffer)!);
+        return CameraResolutionDto.decode(readValue(buffer)!);
       case 135:
+        return CameraDeviceDto.decode(readValue(buffer)!);
+      case 136:
         return VideoSourceStateDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -483,6 +494,58 @@ class CameraVideoSourceHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[resolution]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+class VideoViewHostApi {
+  /// Constructor for [VideoViewHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  VideoViewHostApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<void> setStream(String streamId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setStream$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[streamId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> setScaleType(VideoScaleTypeDto scale) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_calls.VideoViewHostApi.setScaleType$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[scale]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,

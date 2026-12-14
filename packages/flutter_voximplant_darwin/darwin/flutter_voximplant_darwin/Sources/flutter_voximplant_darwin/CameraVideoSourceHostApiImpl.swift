@@ -41,7 +41,7 @@ final class CameraVideoSourceHostApiImpl: NSObject, CameraVideoSourceHostApi, VI
     CameraPigeonMapping.cameraResolutionDto(size: cameraSource.preferredResolution)
   }
 
-  func selectCameraDevice(deviceId: String) throws {
+  func selectCameraDevice(deviceId: String) async throws {
     guard let device = cameraSource.devices.first(where: { $0.id == deviceId }) else {
       throw PigeonError(
         code: "cameraNotFound",
@@ -49,9 +49,15 @@ final class CameraVideoSourceHostApiImpl: NSObject, CameraVideoSourceHostApi, VI
         details: nil
       )
     }
-    let completionError = try awaitSelection(of: device)
-    if let completionError {
-      throw CameraPigeonMapping.pigeonError(for: completionError)
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      cameraSource.selectCameraDevice(device) { error in
+        if let error {
+          continuation.resume(throwing: CameraPigeonMapping.pigeonError(for: error))
+        } else {
+          continuation.resume()
+          Self.notifyLocalCameraChanged()
+        }
+      }
     }
     pushDeviceSnapshots()
   }
@@ -64,6 +70,13 @@ final class CameraVideoSourceHostApiImpl: NSObject, CameraVideoSourceHostApi, VI
 
   func cameraVideoSourceDidStart(_ source: VICameraVideoSource) {
     updateState(CameraPigeonMapping.startedState())
+    Self.notifyLocalCameraChanged()
+  }
+
+  static func notifyLocalCameraChanged() {
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: .voximplantLocalCameraChanged, object: nil)
+    }
   }
 
   func cameraVideoSource(_ source: VICameraVideoSource, didStop reason: VILocalVideoSourceStopReason) {
@@ -73,26 +86,6 @@ final class CameraVideoSourceHostApiImpl: NSObject, CameraVideoSourceHostApi, VI
 
   func cameraVideoSource(_ source: VICameraVideoSource, didFailWith error: VIVideoSourceError) {
     updateState(CameraPigeonMapping.failedState(error: error))
-  }
-
-  private func awaitSelection(of device: VICameraDevice) throws -> VIVideoSourceError? {
-    final class SelectionResult: @unchecked Sendable {
-      var error: VIVideoSourceError?
-      var finished = false
-    }
-    let result = SelectionResult()
-    cameraSource.selectCameraDevice(device) { error in
-      result.error = error
-      result.finished = true
-    }
-    let deadline = Date(timeIntervalSinceNow: 30)
-    while !result.finished && Date() < deadline {
-      RunLoop.current.run(mode: .common, before: Date(timeIntervalSinceNow: 0.05))
-    }
-    if !result.finished {
-      throw PigeonError(code: "internalError", message: "Camera selection timed out", details: nil)
-    }
-    return result.error
   }
 
   private func updateState(_ state: VideoSourceStateDto) {

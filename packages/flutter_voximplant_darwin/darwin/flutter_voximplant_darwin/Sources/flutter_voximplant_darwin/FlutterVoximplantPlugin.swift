@@ -9,6 +9,7 @@
 public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
   private var messenger: FlutterBinaryMessenger?
   private var camera: CameraVideoSourceHostApiImpl?
+  private var videoStreams: VideoStreamHostApiImpl?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let instance = FlutterVoximplantPlugin()
@@ -17,9 +18,12 @@ public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    LocalVideoStreamStore.shared.releaseAll()
     camera?.dispose()
     camera = nil
+    videoStreams = nil
     if let messenger {
+      VideoStreamHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
       CameraVideoSourceHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
       CallsHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
       CoreHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
@@ -46,5 +50,10 @@ public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
     let camera = CameraVideoSourceHostApiImpl(binaryMessenger: messenger)
     self.camera = camera
     CameraVideoSourceHostApiSetup.setUp(binaryMessenger: messenger, api: camera)
+    let videoStreams = VideoStreamHostApiImpl()
+    self.videoStreams = videoStreams
+    VideoStreamHostApiSetup.setUp(binaryMessenger: messenger, api: videoStreams)
+    let videoViews = VideoViewFactory(messenger: messenger)
+    registrar.register(videoViews, withId: videoViewType)
   }
 }

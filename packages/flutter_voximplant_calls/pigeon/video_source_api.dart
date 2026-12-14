@@ -21,6 +21,8 @@ enum VideoSourceStateKindDto { idle, started, stopped, failed }
 
 enum VideoSourceStopReasonDto { normal, bySystem, internalError }
 
+enum VideoScaleTypeDto { fit, fill }
+
 enum VideoSourceErrorCodeDto {
   notInitialized,
   cameraError,
@@ -76,9 +78,17 @@ abstract class CameraVideoSourceHostApi {
 
   CameraResolutionDto getPreferredResolution();
 
+  @async
   void selectCameraDevice(String deviceId);
 
   void setPreferredResolution(CameraResolutionDto resolution);
+}
+
+@HostApi()
+abstract class VideoViewHostApi {
+  void setStream(String streamId);
+
+  void setScaleType(VideoScaleTypeDto scale);
 }
 
 @FlutterApi()

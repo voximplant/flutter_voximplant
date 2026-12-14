@@ -14,11 +14,18 @@ class FlutterVoximplantPlugin : FlutterPlugin {
     calls.initialize()
     camera = CameraVideoSourceHostApiImpl(binding.binaryMessenger)
     CameraVideoSourceHostApi.setUp(binding.binaryMessenger, camera)
+    VideoStreamHostApi.setUp(binding.binaryMessenger, VideoStreamHostApiImpl())
+    binding.platformViewRegistry.registerViewFactory(
+      VIDEO_VIEW_TYPE,
+      VideoViewFactory(binding.binaryMessenger),
+    )
   }
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+    LocalVideoStreamStore.releaseAll()
     camera?.detach()
     camera = null
+    VideoStreamHostApi.setUp(binding.binaryMessenger, null)
     CameraVideoSourceHostApi.setUp(binding.binaryMessenger, null)
     CallsHostApi.setUp(binding.binaryMessenger, null)
     CoreHostApi.setUp(binding.binaryMessenger, null)
