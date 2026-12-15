@@ -35,6 +35,294 @@ Object? _extractReplyValueOrThrow(
 }
 
 
+List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
+  if (empty) {
+    return <Object?>[];
+  }
+  if (error == null) {
+    return <Object?>[result];
+  }
+  return <Object?>[error.code, error.message, error.details];
+}
+bool _deepEquals(Object? a, Object? b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a is double && b is double) {
+    if (a.isNaN && b.isNaN) {
+      return true;
+    }
+    return a == b;
+  }
+  if (a is List && b is List) {
+    return a.length == b.length &&
+        a.indexed
+            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (final MapEntry<Object?, Object?> entryA in a.entries) {
+      bool found = false;
+      for (final MapEntry<Object?, Object?> entryB in b.entries) {
+        if (_deepEquals(entryA.key, entryB.key)) {
+          if (_deepEquals(entryA.value, entryB.value)) {
+            found = true;
+            break;
+          } else {
+            return false;
+          }
+        }
+      }
+      if (!found) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return a == b;
+}
+
+int _deepHash(Object? value) {
+  if (value is List) {
+    return Object.hashAll(value.map(_deepHash));
+  }
+  if (value is Map) {
+    int result = 0;
+    for (final MapEntry<Object?, Object?> entry in value.entries) {
+      result += (_deepHash(entry.key) * 31) ^ _deepHash(entry.value);
+    }
+    return result;
+  }
+  if (value is double && value.isNaN) {
+    // Normalize NaN to a consistent hash.
+    return 0x7FF8000000000000.hashCode;
+  }
+  if (value is double && value == 0.0) {
+    // Normalize -0.0 to 0.0 so they have the same hash code.
+    return 0.0.hashCode;
+  }
+  return value.hashCode;
+}
+
+
+enum NodeDto {
+  node1,
+  node2,
+  node3,
+  node4,
+  node5,
+  node6,
+  node7,
+  node8,
+  node9,
+  node10,
+  node11,
+  node12,
+  node13;
+}
+
+enum MobileServicesDto {
+  google,
+  huawei;
+}
+
+enum ConnectionErrorDto {
+  internalError,
+  interrupted,
+  invalidState,
+  networkIssues,
+  timeout;
+}
+
+enum DisconnectReasonDto {
+  alreadyDisconnected,
+  connectionLost,
+  userInitiated,
+  appMovedToBackground;
+}
+
+enum ClientStateKindDto {
+  disconnected,
+  connecting,
+  connected,
+  disconnecting,
+  loggingIn,
+  loggedIn,
+  reconnecting;
+}
+
+class ConnectOptionsDto {
+  ConnectOptionsDto({
+    required this.node,
+    required this.gateways,
+    this.services,
+  });
+
+  NodeDto node;
+
+  List<String> gateways;
+
+  MobileServicesDto? services;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      node,
+      gateways,
+      services,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ConnectOptionsDto decode(Object result) {
+    result as List<Object?>;
+    return ConnectOptionsDto(
+      node: result[0]! as NodeDto,
+      gateways: (result[1]! as List<Object?>).cast<String>(),
+      services: result[2] as MobileServicesDto?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ConnectOptionsDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(node, other.node) && _deepEquals(gateways, other.gateways) && _deepEquals(services, other.services);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ConnectOptionsDto(node: $node, gateways: $gateways, services: $services)';
+  }
+}
+
+class ClientStateDto {
+  ClientStateDto({
+    required this.kind,
+    this.disconnectReason,
+  });
+
+  ClientStateKindDto kind;
+
+  DisconnectReasonDto? disconnectReason;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      kind,
+      disconnectReason,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ClientStateDto decode(Object result) {
+    result as List<Object?>;
+    return ClientStateDto(
+      kind: result[0]! as ClientStateKindDto,
+      disconnectReason: result[1] as DisconnectReasonDto?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ClientStateDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(kind, other.kind) && _deepEquals(disconnectReason, other.disconnectReason);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ClientStateDto(kind: $kind, disconnectReason: $disconnectReason)';
+  }
+}
+
+class LoginDataDto {
+  LoginDataDto({
+    this.displayName,
+    required this.accessToken,
+    required this.refreshToken,
+    required this.accessTokenLifetimeSeconds,
+    required this.refreshTokenLifetimeSeconds,
+  });
+
+  String? displayName;
+
+  String accessToken;
+
+  String refreshToken;
+
+  int accessTokenLifetimeSeconds;
+
+  int refreshTokenLifetimeSeconds;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      displayName,
+      accessToken,
+      refreshToken,
+      accessTokenLifetimeSeconds,
+      refreshTokenLifetimeSeconds,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LoginDataDto decode(Object result) {
+    result as List<Object?>;
+    return LoginDataDto(
+      displayName: result[0] as String?,
+      accessToken: result[1]! as String,
+      refreshToken: result[2]! as String,
+      accessTokenLifetimeSeconds: result[3]! as int,
+      refreshTokenLifetimeSeconds: result[4]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LoginDataDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(displayName, other.displayName) && _deepEquals(accessToken, other.accessToken) && _deepEquals(refreshToken, other.refreshToken) && _deepEquals(accessTokenLifetimeSeconds, other.accessTokenLifetimeSeconds) && _deepEquals(refreshTokenLifetimeSeconds, other.refreshTokenLifetimeSeconds);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'LoginDataDto(displayName: $displayName, accessToken: $accessToken, refreshToken: $refreshToken, accessTokenLifetimeSeconds: $accessTokenLifetimeSeconds, refreshTokenLifetimeSeconds: $refreshTokenLifetimeSeconds)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -43,6 +331,30 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
+    }    else if (value is NodeDto) {
+      buffer.putUint8(129);
+      writeValue(buffer, value.index);
+    }    else if (value is MobileServicesDto) {
+      buffer.putUint8(130);
+      writeValue(buffer, value.index);
+    }    else if (value is ConnectionErrorDto) {
+      buffer.putUint8(131);
+      writeValue(buffer, value.index);
+    }    else if (value is DisconnectReasonDto) {
+      buffer.putUint8(132);
+      writeValue(buffer, value.index);
+    }    else if (value is ClientStateKindDto) {
+      buffer.putUint8(133);
+      writeValue(buffer, value.index);
+    }    else if (value is ConnectOptionsDto) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    }    else if (value is ClientStateDto) {
+      buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    }    else if (value is LoginDataDto) {
+      buffer.putUint8(136);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -51,6 +363,27 @@ class _PigeonCodec extends StandardMessageCodec {
   @override
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
+      case 129:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : NodeDto.values[value];
+      case 130:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : MobileServicesDto.values[value];
+      case 131:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : ConnectionErrorDto.values[value];
+      case 132:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : DisconnectReasonDto.values[value];
+      case 133:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : ClientStateKindDto.values[value];
+      case 134:
+        return ConnectOptionsDto.decode(readValue(buffer)!);
+      case 135:
+        return ClientStateDto.decode(readValue(buffer)!);
+      case 136:
+        return LoginDataDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -89,5 +422,200 @@ class CoreHostApi {
         isNullValid: true,
     )
     ;
+  }
+}
+
+class ClientHostApi {
+  /// Constructor for [ClientHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  ClientHostApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<ClientStateDto> readClientState() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.readClientState$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as ClientStateDto;
+  }
+
+  Future<void> connect(ConnectOptionsDto options) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.connect$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[options]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> disconnect() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.disconnect$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<LoginDataDto> loginWithPassword(String username, String password) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithPassword$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[username, password]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LoginDataDto;
+  }
+
+  Future<LoginDataDto> loginWithAccessToken(String username, String accessToken) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithAccessToken$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[username, accessToken]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LoginDataDto;
+  }
+
+  Future<String> requestOneTimeKey(String username) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.requestOneTimeKey$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[username]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<LoginDataDto> loginWithOneTimeKey(String username, String hash) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithOneTimeKey$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[username, hash]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LoginDataDto;
+  }
+
+  Future<LoginDataDto> refreshTokens(String username, String refreshToken) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.refreshTokens$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[username, refreshToken]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LoginDataDto;
+  }
+}
+
+abstract class ClientFlutterApi {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void onClientStateChanged(ClientStateDto state);
+
+  static void setUp(ClientFlutterApi? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_core.ClientFlutterApi.onClientStateChanged$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final ClientStateDto arg_state = args[0]! as ClientStateDto;
+          try {
+            api.onClientStateChanged(arg_state);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
   }
 }

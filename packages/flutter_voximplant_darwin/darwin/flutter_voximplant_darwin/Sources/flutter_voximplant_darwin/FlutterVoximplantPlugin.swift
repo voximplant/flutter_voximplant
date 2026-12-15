@@ -7,6 +7,8 @@
 #endif
 
 public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
+  private static var clientApi: ClientHostApiImpl?
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let messenger: FlutterBinaryMessenger
 #if os(iOS)
@@ -19,5 +21,24 @@ public class FlutterVoximplantPlugin: NSObject, FlutterPlugin {
     let api = CoreHostApiImpl()
     CoreHostApiSetup.setUp(binaryMessenger: messenger, api: api)
     try? api.initialize()
+
+    let clientApi = ClientHostApiImpl(binaryMessenger: messenger)
+    FlutterVoximplantPlugin.clientApi = clientApi
+    ClientHostApiSetup.setUp(binaryMessenger: messenger, api: clientApi)
+  }
+
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    FlutterVoximplantPlugin.clientApi?.dispose()
+    FlutterVoximplantPlugin.clientApi = nil
+    let messenger: FlutterBinaryMessenger
+#if os(iOS)
+    messenger = registrar.messenger()
+#elseif os(macOS)
+    messenger = registrar.messenger
+#else
+    messenger = registrar.messenger()
+#endif
+    ClientHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
+    CoreHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
   }
 }
