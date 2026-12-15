@@ -1,7 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter_voximplant/flutter_voximplant.dart';
 import 'package:material_ui/material_ui.dart';
+
+Future<void> _initLogging() async {
+  await VICore.logging.configureLogger(level: LogLevel.debug);
+  await VICore.logging.configureFileLogger(FileLoggerConfiguration());
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(_initLogging());
   runApp(const ExampleApp());
 }
 
