@@ -8,9 +8,13 @@ class FlutterVoximplantPlugin : FlutterPlugin {
     val api = CoreHostApiImpl(binding.applicationContext)
     CoreHostApi.setUp(binding.binaryMessenger, api)
     api.initialize()
+    val calls = CallsHostApiImpl()
+    CallsHostApi.setUp(binding.binaryMessenger, calls)
+    calls.initialize()
   }
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+    CallsHostApi.setUp(binding.binaryMessenger, null)
     CoreHostApi.setUp(binding.binaryMessenger, null)
   }
 }

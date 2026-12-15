@@ -73,6 +73,20 @@ packages:
       relative: true
     source: path
     version: "4.0.0-dev"
+  flutter_voximplant_calls:
+    dependency: transitive
+    description:
+      path: "../packages/flutter_voximplant_calls"
+      relative: true
+    source: path
+    version: "4.0.0-dev"
+  flutter_voximplant_calls_platform_interface:
+    dependency: transitive
+    description:
+      path: "../packages/flutter_voximplant_calls_platform_interface"
+      relative: true
+    source: path
+    version: "4.0.0-dev"
   flutter_voximplant_core:
     dependency: transitive
     description:

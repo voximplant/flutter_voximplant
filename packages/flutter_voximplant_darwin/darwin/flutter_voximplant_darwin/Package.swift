@@ -26,6 +26,7 @@ let package = Package(
       dependencies: [
         .product(name: "FlutterFramework", package: "FlutterFramework"),
         .product(name: "VoximplantCore", package: "ios-sdk-releases"),
+        .product(name: "VoximplantCalls", package: "ios-sdk-releases"),
       ],
       path: "Sources/flutter_voximplant_darwin",
       resources: [
