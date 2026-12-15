@@ -1,5 +1,7 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
+import 'audio/audio_device.dart';
+
 abstract class FlutterVoximplantCorePlatform extends PlatformInterface {
   FlutterVoximplantCorePlatform() : super(token: _token);
 
@@ -16,6 +18,22 @@ abstract class FlutterVoximplantCorePlatform extends PlatformInterface {
   }
 
   bool get isBuiltInPlaceholder => false;
+
+  /// Available audio output devices.
+  Stream<List<OutputAudioDevice>> get outputDevices =>
+      throw UnimplementedError('outputDevices');
+
+  /// Currently selected output device.
+  Stream<OutputAudioDevice?> get selectedOutputDevice =>
+      throw UnimplementedError('selectedOutputDevice');
+
+  /// Selects [device].
+  ///
+  /// Throws [AudioDeviceException] when [device] is missing from the current
+  /// list, is already selected, or the platform rejects it.
+  Future<void> selectOutputDevice(OutputAudioDevice device) {
+    throw UnimplementedError('selectOutputDevice');
+  }
 }
 
 class _PlaceholderFlutterVoximplantCorePlatform
