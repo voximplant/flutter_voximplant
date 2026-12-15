@@ -1,0 +1,33 @@
+name: flutter_voximplant_darwin
+description: iOS and macOS implementation for flutter_voximplant (shared Darwin).
+publish_to: none
+version: 4.0.0-dev
+homepage: https://voximplant.com
+repository: https://github.com/voximplant/flutter_voximplant
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_voximplant_core_platform_interface:
+    path: ../flutter_voximplant_core_platform_interface
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  pigeon: ^30.0.4
+
+flutter:
+  plugin:
+    implements: flutter_voximplant_core
+    platforms:
+      ios:
+        pluginClass: FlutterVoximplantPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: FlutterVoximplantPlugin
+        sharedDarwinSource: true
