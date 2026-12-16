@@ -11,10 +11,15 @@ import com.voximplant.android.sdk.core.ConnectionError
 import com.voximplant.android.sdk.core.DisconnectReason
 import com.voximplant.android.sdk.core.LoginCallback
 import com.voximplant.android.sdk.core.LoginError
+import com.voximplant.android.sdk.core.PushConfig
+import com.voximplant.android.sdk.core.PushTokenError
 import com.voximplant.android.sdk.core.RefreshTokenCallback
+import com.voximplant.android.sdk.core.RegisterPushTokenCallback
 import com.voximplant.android.sdk.core.MobileServices
 import com.voximplant.android.sdk.core.Node
 import io.flutter.plugin.common.BinaryMessenger
+import org.json.JSONException
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -134,6 +139,74 @@ internal class ClientHostApiImpl(
     }
   }
 
+  override suspend fun registerPushToken(pushToken: String, bundleId: String?) {
+    awaitPushToken { callback ->
+      Client.registerForPushNotifications(
+        PushConfig(pushToken, bundleId),
+        callback,
+      )
+    }
+  }
+
+  override suspend fun unregisterPushToken(pushToken: String, bundleId: String?) {
+    awaitPushToken { callback ->
+      Client.unregisterFromPushNotifications(
+        PushConfig(pushToken, bundleId),
+        callback,
+      )
+    }
+  }
+
+  override suspend fun handlePushNotification(payloadJson: String): String? {
+    return Client.handlePushNotification(payloadMap(payloadJson))
+  }
+
+  private suspend fun awaitPushToken(
+    call: (RegisterPushTokenCallback) -> Unit,
+  ) {
+    suspendCancellableCoroutine { continuation ->
+      call(
+        object : RegisterPushTokenCallback {
+          override fun onSuccess() {
+            continuation.resume(Unit)
+          }
+
+          override fun onFailure(error: PushTokenError) {
+            continuation.resumeWithException(pushFailure(error))
+          }
+        },
+      )
+    }
+  }
+
+  private fun pushFailure(error: PushTokenError) = FlutterError(
+    mapPushTokenErrorCode(error),
+    error.name,
+    null,
+  )
+
+  private fun payloadMap(payloadJson: String): Map<String, String> {
+    val json = try {
+      JSONObject(payloadJson)
+    } catch (_: JSONException) {
+      throw FlutterError("internalError", "Push payload is not a JSON object", null)
+    }
+    val payload = mutableMapOf<String, String>()
+    val keys = json.keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val value = json.opt(key)
+      payload[key] = if (value == null || value == JSONObject.NULL) {
+        ""
+      } else if (value is String) {
+        value
+      } else {
+        value.toString()
+      }
+    }
+    return payload
+  }
+
   override suspend fun refreshTokens(username: String, refreshToken: String): LoginDataDto =
     suspendCancellableCoroutine { continuation ->
       Client.refreshToken(
@@ -248,6 +321,15 @@ internal class ClientHostApiImpl(
       LoginError.NetworkIssues -> "networkIssues"
       LoginError.Timeout -> "timeout"
       LoginError.TokenExpired -> "tokenExpired"
+    }
+
+  private fun mapPushTokenErrorCode(error: PushTokenError): String =
+    when (error) {
+      PushTokenError.Cancelled -> "cancelled"
+      PushTokenError.ConnectionClosed -> "connectionClosed"
+      PushTokenError.InternalError -> "internalError"
+      PushTokenError.InvalidToken -> "invalidToken"
+      PushTokenError.Timeout -> "timeout"
     }
 
   private fun mapConnectionErrorCode(error: ConnectionError): String =

@@ -12,4 +12,7 @@ export 'src/client/login_error.dart';
 export 'src/client/login_exception.dart';
 export 'src/client/mobile_services.dart';
 export 'src/client/node.dart';
+export 'src/client/push_error.dart';
+export 'src/client/push_exception.dart';
+export 'src/client/push_expired.dart';
 export 'src/vicore.dart';

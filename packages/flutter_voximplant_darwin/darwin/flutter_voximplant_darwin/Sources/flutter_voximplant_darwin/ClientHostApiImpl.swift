@@ -105,6 +105,49 @@ final class ClientHostApiImpl: NSObject, ClientHostApi, VIClientSessionDelegate 
     }
   }
 
+  func registerPushToken(pushToken: String, bundleId: String?) async throws {
+#if os(iOS)
+    let token = try Self.voipToken(from: pushToken)
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      VIClient.shared.registerVoIPPushNotificationsToken(token, bundleId: bundleId) { error in
+        if let error {
+          continuation.resume(throwing: Self.pushTokenFailure(error))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+#else
+    throw Self.pushUnavailable()
+#endif
+  }
+
+  func unregisterPushToken(pushToken: String, bundleId: String?) async throws {
+#if os(iOS)
+    let token = try Self.voipToken(from: pushToken)
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      VIClient.shared.unregisterVoIPPushNotificationsToken(token, bundleId: bundleId) { error in
+        if let error {
+          continuation.resume(throwing: Self.pushTokenFailure(error))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+#else
+    throw Self.pushUnavailable()
+#endif
+  }
+
+  func handlePushNotification(payloadJson: String) async throws -> String? {
+#if os(iOS)
+    let payload = try Self.pushPayload(from: payloadJson)
+    return VIClient.shared.handlePushNotification(pushPayload: payload)?.uuidString
+#else
+    throw Self.pushUnavailable()
+#endif
+  }
+
   func refreshTokens(username: String, refreshToken: String) async throws -> LoginDataDto {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<LoginDataDto, Error>) in
       VIClient.shared.refreshTokens(forUser: username, refreshToken: refreshToken) { auth, error in
@@ -263,6 +306,76 @@ final class ClientHostApiImpl: NSObject, ClientHostApi, VIClientSessionDelegate 
     @unknown default: return "internalError"
     }
   }
+
+#if os(iOS)
+  private static func voipToken(from token: String) throws -> Data {
+    let cleaned = token.filter { !$0.isWhitespace }
+    guard !cleaned.isEmpty, cleaned.count.isMultiple(of: 2) else {
+      throw PigeonError(
+        code: "invalidToken",
+        message: "Push token is not a hexadecimal string",
+        details: nil
+      )
+    }
+    var data = Data(capacity: cleaned.count / 2)
+    var index = cleaned.startIndex
+    while index < cleaned.endIndex {
+      let next = cleaned.index(index, offsetBy: 2)
+      guard let byte = UInt8(cleaned[index..<next], radix: 16) else {
+        throw PigeonError(
+          code: "invalidToken",
+          message: "Push token is not a hexadecimal string",
+          details: nil
+        )
+      }
+      data.append(byte)
+      index = next
+    }
+    return data
+  }
+
+  private static func pushPayload(from payloadJson: String) throws -> [AnyHashable: Any] {
+    guard let data = payloadJson.data(using: .utf8),
+          let object = try? JSONSerialization.jsonObject(with: data),
+          let payload = object as? [AnyHashable: Any] else {
+      throw PigeonError(
+        code: "internalError",
+        message: "Push payload is not a JSON object",
+        details: nil
+      )
+    }
+    return payload
+  }
+
+  private static func pushTokenFailure(_ error: VIPushTokenError) -> PigeonError {
+    PigeonError(
+      code: mapPushTokenErrorCode(error.type),
+      message: String(describing: error.type),
+      details: nil
+    )
+  }
+
+  private static func mapPushTokenErrorCode(_ type: VIPushTokenErrorType) -> String {
+    switch type {
+    case .timeout: return "timeout"
+    case .invalidToken: return "invalidToken"
+    case .canceled: return "cancelled"
+    case .connectionClosed: return "connectionClosed"
+    case .internalError: return "internalError"
+    @unknown default: return "internalError"
+    }
+  }
+#endif
+
+#if os(macOS)
+  private static func pushUnavailable() -> PigeonError {
+    PigeonError(
+      code: "internalError",
+      message: "Push notifications are unavailable on macOS",
+      details: nil
+    )
+  }
+#endif
 
   private static func mapConnectionErrorCode(_ type: VIConnectionErrorType) -> String {
     switch type {

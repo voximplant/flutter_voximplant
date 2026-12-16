@@ -119,6 +119,15 @@ abstract class ClientHostApi {
 
   @async
   LoginDataDto refreshTokens(String username, String refreshToken);
+
+  @async
+  void registerPushToken(String pushToken, String? bundleId);
+
+  @async
+  void unregisterPushToken(String pushToken, String? bundleId);
+
+  @async
+  String? handlePushNotification(String payloadJson);
 }
 
 @FlutterApi()

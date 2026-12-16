@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../pigeon/calls_messages.g.dart';
 import '../pigeon/core_messages.g.dart';
 import '../vicore.dart';
 import 'client_pigeon_mapping.dart';
@@ -15,11 +17,16 @@ import 'auth_tokens.dart';
 import 'login_data.dart';
 import 'login_error.dart';
 import 'login_exception.dart';
+import 'push_error.dart';
+import 'push_exception.dart';
+import 'push_expired.dart';
 
 /// Voximplant Cloud session: connect, login, disconnect.
 final class Client {
   Client._({ClientHostApi? host}) : _host = host ?? ClientHostApi() {
-    ClientFlutterApi.setUp(_ClientFlutterStateListener(this));
+    final listener = _ClientPigeonListener(this);
+    ClientFlutterApi.setUp(listener);
+    CallsFlutterApi.setUp(listener);
   }
 
   static final Client instance = Client._();
@@ -32,11 +39,17 @@ final class Client {
   final StreamController<ClientState> _stateController =
       StreamController<ClientState>.broadcast();
 
+  final StreamController<PushExpired> _pushExpiredController =
+      StreamController<PushExpired>.broadcast();
+
   ClientState _currentState = const Disconnected(
     DisconnectReason.alreadyDisconnected,
   );
 
   bool _stateBootstrapScheduled = false;
+
+  /// Push expiration events.
+  Stream<PushExpired> get pushExpired => _pushExpiredController.stream;
 
   /// Session state updates from the native SDK.
   Stream<ClientState> get state async* {
@@ -111,6 +124,67 @@ final class Client {
     return data.tokens;
   }
 
+  /// Registers a push token with the Voximplant Cloud.
+  ///
+  /// On Android, [pushToken] is an FCM or HMS registration token. On iOS, it
+  /// is the hexadecimal VoIP token from PushKit. Set [bundleId] when several
+  /// apps or push certificates share one Voximplant application.
+  ///
+  /// Throws a [PushException] when registration fails. Push notifications are
+  /// unavailable on macOS.
+  Future<void> registerPushToken({
+    required String pushToken,
+    String? bundleId,
+  }) {
+    return _pushCall(() => _host.registerPushToken(pushToken, bundleId));
+  }
+
+  /// Unregisters a push token so the cloud stops notifying this device.
+  ///
+  /// [pushToken] and [bundleId] are the same values passed to
+  /// [registerPushToken].
+  ///
+  /// Throws a [PushException] when unregistration fails.
+  Future<void> unregisterPushToken({
+    required String pushToken,
+    String? bundleId,
+  }) {
+    return _pushCall(() => _host.unregisterPushToken(pushToken, bundleId));
+  }
+
+  /// Passes an incoming push [payload] to the native SDK.
+  ///
+  /// Returns the request id that a later [PushExpired] event carries, or
+  /// `null` when [payload] is not a Voximplant push.
+  ///
+  /// Throws a [PushException] when the payload cannot be processed.
+  Future<String?> handlePushNotification({
+    required Map<String, dynamic> payload,
+  }) {
+    return _pushCall(() => _host.handlePushNotification(jsonEncode(payload)));
+  }
+
+  Future<T> _pushCall<T>(Future<T> Function() call) async {
+    VICore.ensurePlatformRegistered();
+    try {
+      return await call();
+    } on PlatformException catch (error) {
+      throw _pushException(error);
+    }
+  }
+
+  PushException _pushException(PlatformException error) {
+    final code = pushErrorFromPlatformCode(error.code);
+    if (code != null) {
+      return PushException(code, message: error.message);
+    }
+    return PushException(
+      PushError.internalError,
+      message:
+          '${error.code}${error.message == null ? '' : ': ${error.message}'}',
+    );
+  }
+
   Future<LoginData> _login(Future<LoginDataDto> Function() call) async {
     return fromLoginDataDto(await _loginCall(call));
   }
@@ -167,15 +241,28 @@ final class Client {
       _stateController.add(state);
     }
   }
+
+  void _emitPushExpired(PushExpired event) {
+    if (!_pushExpiredController.isClosed) {
+      _pushExpiredController.add(event);
+    }
+  }
 }
 
-final class _ClientFlutterStateListener extends ClientFlutterApi {
-  _ClientFlutterStateListener(this._client);
+final class _ClientPigeonListener implements ClientFlutterApi, CallsFlutterApi {
+  _ClientPigeonListener(this._client);
 
   final Client _client;
 
   @override
   void onClientStateChanged(ClientStateDto state) {
     _client._applyState(fromClientStateDto(state));
+  }
+
+  @override
+  void onPushExpired(String uuid, PushExpiredReasonDto reason) {
+    _client._emitPushExpired(
+      PushExpired(uuid: uuid, reason: fromPushExpiredReasonDto(reason)),
+    );
   }
 }

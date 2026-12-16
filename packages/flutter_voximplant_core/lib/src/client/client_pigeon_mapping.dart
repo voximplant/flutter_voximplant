@@ -1,3 +1,4 @@
+import '../pigeon/calls_messages.g.dart';
 import '../pigeon/core_messages.g.dart';
 import 'auth_tokens.dart';
 import 'client_state.dart';
@@ -8,6 +9,8 @@ import 'login_data.dart';
 import 'login_error.dart';
 import 'mobile_services.dart';
 import 'node.dart';
+import 'push_error.dart';
+import 'push_expired.dart';
 
 ConnectOptionsDto toConnectOptionsDto(ConnectOptions options) {
   return ConnectOptionsDto(
@@ -51,6 +54,19 @@ LoginError? loginErrorFromPlatformCode(String code) {
     }
   }
   return null;
+}
+
+PushError? pushErrorFromPlatformCode(String code) {
+  for (final value in PushError.values) {
+    if (value.name == code) {
+      return value;
+    }
+  }
+  return null;
+}
+
+PushExpiredReason fromPushExpiredReasonDto(PushExpiredReasonDto reason) {
+  return PushExpiredReason.values.byName(reason.name);
 }
 
 LoginData fromLoginDataDto(LoginDataDto dto) {
