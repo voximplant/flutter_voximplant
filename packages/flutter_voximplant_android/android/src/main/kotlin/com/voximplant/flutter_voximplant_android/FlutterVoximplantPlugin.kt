@@ -8,7 +8,8 @@ class FlutterVoximplantPlugin : FlutterPlugin {
     val api = CoreHostApiImpl(binding.applicationContext)
     CoreHostApi.setUp(binding.binaryMessenger, api)
     api.initialize()
-    val calls = CallsHostApiImpl()
+
+    val calls = CallsHostApiImpl(binding.binaryMessenger)
     CallsHostApi.setUp(binding.binaryMessenger, calls)
     calls.initialize()
   }

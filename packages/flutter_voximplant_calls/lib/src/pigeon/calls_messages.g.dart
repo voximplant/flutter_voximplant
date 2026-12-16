@@ -35,6 +35,200 @@ Object? _extractReplyValueOrThrow(
 }
 
 
+List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
+  if (empty) {
+    return <Object?>[];
+  }
+  if (error == null) {
+    return <Object?>[result];
+  }
+  return <Object?>[error.code, error.message, error.details];
+}
+bool _deepEquals(Object? a, Object? b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a is double && b is double) {
+    if (a.isNaN && b.isNaN) {
+      return true;
+    }
+    return a == b;
+  }
+  if (a is List && b is List) {
+    return a.length == b.length &&
+        a.indexed
+            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (final MapEntry<Object?, Object?> entryA in a.entries) {
+      bool found = false;
+      for (final MapEntry<Object?, Object?> entryB in b.entries) {
+        if (_deepEquals(entryA.key, entryB.key)) {
+          if (_deepEquals(entryA.value, entryB.value)) {
+            found = true;
+            break;
+          } else {
+            return false;
+          }
+        }
+      }
+      if (!found) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return a == b;
+}
+
+int _deepHash(Object? value) {
+  if (value is List) {
+    return Object.hashAll(value.map(_deepHash));
+  }
+  if (value is Map) {
+    int result = 0;
+    for (final MapEntry<Object?, Object?> entry in value.entries) {
+      result += (_deepHash(entry.key) * 31) ^ _deepHash(entry.value);
+    }
+    return result;
+  }
+  if (value is double && value.isNaN) {
+    // Normalize NaN to a consistent hash.
+    return 0x7FF8000000000000.hashCode;
+  }
+  if (value is double && value == 0.0) {
+    // Normalize -0.0 to 0.0 so they have the same hash code.
+    return 0.0.hashCode;
+  }
+  return value.hashCode;
+}
+
+
+enum CallDirectionDto {
+  incoming,
+  outgoing;
+}
+
+enum CallDisconnectReasonDto {
+  answeredElsewhere,
+  connectionLost,
+  localEnded,
+  remoteEnded;
+}
+
+class CallSettingsDto {
+  CallSettingsDto({
+    this.customData,
+    this.extraHeaders,
+    required this.callKitSupport,
+  });
+
+  String? customData;
+
+  Map<String, String>? extraHeaders;
+
+  bool callKitSupport;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      customData,
+      extraHeaders,
+      callKitSupport,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static CallSettingsDto decode(Object result) {
+    result as List<Object?>;
+    return CallSettingsDto(
+      customData: result[0] as String?,
+      extraHeaders: (result[1] as Map<Object?, Object?>?)?.cast<String, String>(),
+      callKitSupport: result[2]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! CallSettingsDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(customData, other.customData) && _deepEquals(extraHeaders, other.extraHeaders) && _deepEquals(callKitSupport, other.callKitSupport);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'CallSettingsDto(customData: $customData, extraHeaders: $extraHeaders, callKitSupport: $callKitSupport)';
+  }
+}
+
+class CallDto {
+  CallDto({
+    required this.id,
+    required this.direction,
+    required this.destination,
+  });
+
+  String id;
+
+  CallDirectionDto direction;
+
+  String destination;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      direction,
+      destination,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static CallDto decode(Object result) {
+    result as List<Object?>;
+    return CallDto(
+      id: result[0]! as String,
+      direction: result[1]! as CallDirectionDto,
+      destination: result[2]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! CallDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(direction, other.direction) && _deepEquals(destination, other.destination);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'CallDto(id: $id, direction: $direction, destination: $destination)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -43,6 +237,18 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
+    }    else if (value is CallDirectionDto) {
+      buffer.putUint8(129);
+      writeValue(buffer, value.index);
+    }    else if (value is CallDisconnectReasonDto) {
+      buffer.putUint8(130);
+      writeValue(buffer, value.index);
+    }    else if (value is CallSettingsDto) {
+      buffer.putUint8(131);
+      writeValue(buffer, value.encode());
+    }    else if (value is CallDto) {
+      buffer.putUint8(132);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -51,6 +257,16 @@ class _PigeonCodec extends StandardMessageCodec {
   @override
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
+      case 129:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : CallDirectionDto.values[value];
+      case 130:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : CallDisconnectReasonDto.values[value];
+      case 131:
+        return CallSettingsDto.decode(readValue(buffer)!);
+      case 132:
+        return CallDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -89,5 +305,285 @@ class CallsHostApi {
         isNullValid: true,
     )
     ;
+  }
+
+  Future<CallDto> create(String destination, CallSettingsDto settings) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.create$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[destination, settings]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as CallDto;
+  }
+
+  Future<void> start(String callId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.start$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[callId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> hangup(String callId, Map<String, String>? headers) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.hangup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[callId, headers]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+abstract class CallsFlutterApi {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void onCallConnecting(String callId);
+
+  void onCallRinging(String callId, Map<String, String>? headers);
+
+  void onCallRingingEnded(String callId);
+
+  void onCallConnected(String callId, bool withVideo, Map<String, String>? headers);
+
+  void onCallReconnecting(String callId);
+
+  void onCallReconnected(String callId, bool withVideo);
+
+  void onCallDisconnecting(String callId);
+
+  void onCallDisconnected(String callId, CallDisconnectReasonDto reason, Map<String, String>? headers);
+
+  void onCallFailed(String callId, int code, String message, Map<String, String>? headers);
+
+  static void setUp(CallsFlutterApi? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallConnecting$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          try {
+            api.onCallConnecting(arg_callId);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallRinging$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          final Map<String, String>? arg_headers = (args[1] as Map<Object?, Object?>?)?.cast<String, String>();
+          try {
+            api.onCallRinging(arg_callId, arg_headers);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallRingingEnded$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          try {
+            api.onCallRingingEnded(arg_callId);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallConnected$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          final bool arg_withVideo = args[1]! as bool;
+          final Map<String, String>? arg_headers = (args[2] as Map<Object?, Object?>?)?.cast<String, String>();
+          try {
+            api.onCallConnected(arg_callId, arg_withVideo, arg_headers);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallReconnecting$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          try {
+            api.onCallReconnecting(arg_callId);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallReconnected$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          final bool arg_withVideo = args[1]! as bool;
+          try {
+            api.onCallReconnected(arg_callId, arg_withVideo);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallDisconnecting$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          try {
+            api.onCallDisconnecting(arg_callId);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallDisconnected$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          final CallDisconnectReasonDto arg_reason = args[1]! as CallDisconnectReasonDto;
+          final Map<String, String>? arg_headers = (args[2] as Map<Object?, Object?>?)?.cast<String, String>();
+          try {
+            api.onCallDisconnected(arg_callId, arg_reason, arg_headers);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallFailed$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_callId = args[0]! as String;
+          final int arg_code = args[1]! as int;
+          final String arg_message = args[2]! as String;
+          final Map<String, String>? arg_headers = (args[3] as Map<Object?, Object?>?)?.cast<String, String>();
+          try {
+            api.onCallFailed(arg_callId, arg_code, arg_message, arg_headers);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
   }
 }
