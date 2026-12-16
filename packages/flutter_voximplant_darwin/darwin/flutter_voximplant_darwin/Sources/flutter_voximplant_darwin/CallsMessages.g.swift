@@ -37,6 +37,10 @@ private func wrapError(_ error: Any) -> [Any?] {
   ]
 }
 
+private func createConnectionError(withChannelName channelName: String) -> PigeonError {
+  return PigeonError(code: "channel-error", message: "Unable to establish connection on channel: '\(channelName)'.", details: "")
+}
+
 enum CallsMessagesPigeonInternal {
   static func isNullish(_ value: Any?) -> Bool {
     guard let innerValue = value else {
@@ -49,6 +53,115 @@ enum CallsMessagesPigeonInternal {
 
     return innerValue is NSNull
   }
+  static func doubleEquals(_ lhs: Double, _ rhs: Double) -> Bool {
+    return (lhs.isNaN && rhs.isNaN) || lhs == rhs
+  }
+
+  static func doubleHash(_ value: Double, _ hasher: inout Hasher) {
+    if value.isNaN {
+      hasher.combine(0x7FF8000000000000)
+    } else {
+      // Normalize -0.0 to 0.0
+      hasher.combine(value == 0 ? 0 : value)
+    }
+  }
+
+  static func deepEquals(_ lhs: Any?, _ rhs: Any?) -> Bool {
+    let cleanLhs = nilOrValue(lhs) as Any?
+    let cleanRhs = nilOrValue(rhs) as Any?
+    switch (cleanLhs, cleanRhs) {
+    case (nil, nil):
+      return true
+
+    case (nil, _), (_, nil):
+      return false
+
+    case (let lhs as AnyObject, let rhs as AnyObject) where lhs === rhs:
+      return true
+
+    case is (Void, Void):
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Double], [Double]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !doubleEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Any?], [Any?]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !deepEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsDictionary, let rhsDictionary) as ([AnyHashable: Any?], [AnyHashable: Any?]):
+      guard lhsDictionary.count == rhsDictionary.count else { return false }
+      for (lhsKey, lhsValue) in lhsDictionary {
+        var found = false
+        for (rhsKey, rhsValue) in rhsDictionary {
+          if deepEquals(lhsKey, rhsKey) {
+            if deepEquals(lhsValue, rhsValue) {
+              found = true
+              break
+            } else {
+              return false
+            }
+          }
+        }
+        if !found { return false }
+      }
+      return true
+
+    case (let lhs as Double, let rhs as Double):
+      return doubleEquals(lhs, rhs)
+
+    case (let lhsHashable, let rhsHashable) as (AnyHashable, AnyHashable):
+      return lhsHashable == rhsHashable
+
+    default:
+      return false
+    }
+  }
+
+  static func deepHash(value: Any?, hasher: inout Hasher) {
+    let cleanValue = nilOrValue(value) as Any?
+    if let cleanValue = cleanValue {
+      if let doubleValue = cleanValue as? Double {
+        doubleHash(doubleValue, &hasher)
+      } else if let valueList = cleanValue as? [Any?] {
+        for item in valueList {
+          deepHash(value: item, hasher: &hasher)
+        }
+      } else if let valueList = cleanValue as? [Double] {
+        for item in valueList {
+          doubleHash(item, &hasher)
+        }
+      } else if let valueDict = cleanValue as? [AnyHashable: Any?] {
+        var result = 0
+        for (key, value) in valueDict {
+          var entryKeyHasher = Hasher()
+          deepHash(value: key, hasher: &entryKeyHasher)
+          var entryValueHasher = Hasher()
+          deepHash(value: value, hasher: &entryValueHasher)
+          result = result &+ ((entryKeyHasher.finalize() &* 31) ^ entryValueHasher.finalize())
+        }
+        hasher.combine(result)
+      } else if let hashableValue = cleanValue as? AnyHashable {
+        hasher.combine(hashableValue)
+      } else {
+        hasher.combine(String(describing: cleanValue))
+      }
+    } else {
+      hasher.combine(0)
+    }
+  }
+
 }
 
 private func nilOrValue<T>(_ value: Any?) -> T? {
@@ -57,10 +170,151 @@ private func nilOrValue<T>(_ value: Any?) -> T? {
 }
 
 
+enum CallDirectionDto: Int, CaseIterable {
+  case incoming = 0
+  case outgoing = 1
+}
+
+enum CallDisconnectReasonDto: Int, CaseIterable {
+  case answeredElsewhere = 0
+  case connectionLost = 1
+  case localEnded = 2
+  case remoteEnded = 3
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct CallSettingsDto: Hashable, CustomStringConvertible {
+  var customData: String? = nil
+  var extraHeaders: [String: String]? = nil
+  var callKitSupport: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CallSettingsDto? {
+    let customData: String? = nilOrValue(pigeonVar_list[0])
+    let extraHeaders: [String: String]? = nilOrValue(pigeonVar_list[1])
+    let callKitSupport = pigeonVar_list[2] as! Bool
+
+    return CallSettingsDto(
+      customData: customData,
+      extraHeaders: extraHeaders,
+      callKitSupport: callKitSupport
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      customData,
+      extraHeaders,
+      callKitSupport,
+    ]
+  }
+  static func == (lhs: CallSettingsDto, rhs: CallSettingsDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CallsMessagesPigeonInternal.deepEquals(lhs.customData, rhs.customData) && CallsMessagesPigeonInternal.deepEquals(lhs.extraHeaders, rhs.extraHeaders) && CallsMessagesPigeonInternal.deepEquals(lhs.callKitSupport, rhs.callKitSupport)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CallSettingsDto")
+    CallsMessagesPigeonInternal.deepHash(value: customData, hasher: &hasher)
+    CallsMessagesPigeonInternal.deepHash(value: extraHeaders, hasher: &hasher)
+    CallsMessagesPigeonInternal.deepHash(value: callKitSupport, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CallSettingsDto(customData: \(String(describing: customData)), extraHeaders: \(String(describing: extraHeaders)), callKitSupport: \(String(describing: callKitSupport)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct CallDto: Hashable, CustomStringConvertible {
+  var id: String
+  var direction: CallDirectionDto
+  var destination: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CallDto? {
+    let id = pigeonVar_list[0] as! String
+    let direction = pigeonVar_list[1] as! CallDirectionDto
+    let destination = pigeonVar_list[2] as! String
+
+    return CallDto(
+      id: id,
+      direction: direction,
+      destination: destination
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      id,
+      direction,
+      destination,
+    ]
+  }
+  static func == (lhs: CallDto, rhs: CallDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CallsMessagesPigeonInternal.deepEquals(lhs.id, rhs.id) && CallsMessagesPigeonInternal.deepEquals(lhs.direction, rhs.direction) && CallsMessagesPigeonInternal.deepEquals(lhs.destination, rhs.destination)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CallDto")
+    CallsMessagesPigeonInternal.deepHash(value: id, hasher: &hasher)
+    CallsMessagesPigeonInternal.deepHash(value: direction, hasher: &hasher)
+    CallsMessagesPigeonInternal.deepHash(value: destination, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CallDto(id: \(String(describing: id)), direction: \(String(describing: direction)), destination: \(String(describing: destination)))"
+  }
+}
+
 private class CallsMessagesPigeonCodecReader: FlutterStandardReader {
+  override func readValue(ofType type: UInt8) -> Any? {
+    switch type {
+    case 129:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return CallDirectionDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 130:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return CallDisconnectReasonDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 131:
+      return CallSettingsDto.fromList(self.readValue() as! [Any?])
+    case 132:
+      return CallDto.fromList(self.readValue() as! [Any?])
+    default:
+      return super.readValue(ofType: type)
+    }
+  }
 }
 
 private class CallsMessagesPigeonCodecWriter: FlutterStandardWriter {
+  override func writeValue(_ value: Any) {
+    if let value = value as? CallDirectionDto {
+      super.writeByte(129)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? CallDisconnectReasonDto {
+      super.writeByte(130)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? CallSettingsDto {
+      super.writeByte(131)
+      super.writeValue(value.toList())
+    } else if let value = value as? CallDto {
+      super.writeByte(132)
+      super.writeValue(value.toList())
+    } else {
+      super.writeValue(value)
+    }
+  }
 }
 
 private class CallsMessagesPigeonCodecReaderWriter: FlutterStandardReaderWriter {
@@ -80,6 +334,9 @@ class CallsMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol CallsHostApi {
   func initialize() throws
+  func create(destination: String, settings: CallSettingsDto) throws -> CallDto
+  func start(callId: String) throws
+  func hangup(callId: String, headers: [String: String]?) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -100,6 +357,257 @@ class CallsHostApiSetup {
       }
     } else {
       initializeChannel.setMessageHandler(nil)
+    }
+    let createChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.create\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      createChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let destinationArg = args[0] as! String
+        let settingsArg = args[1] as! CallSettingsDto
+        do {
+          let result = try api.create(destination: destinationArg, settings: settingsArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      createChannel.setMessageHandler(nil)
+    }
+    let startChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.start\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let callIdArg = args[0] as! String
+        do {
+          try api.start(callId: callIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      startChannel.setMessageHandler(nil)
+    }
+    let hangupChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_calls.CallsHostApi.hangup\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      hangupChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let callIdArg = args[0] as! String
+        let headersArg: [String: String]? = nilOrValue(args[1])
+        do {
+          try api.hangup(callId: callIdArg, headers: headersArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      hangupChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol CallsFlutterApiProtocol {
+  @MainActor func onCallConnecting(callId callIdArg: String) async throws
+  @MainActor func onCallRinging(callId callIdArg: String, headers headersArg: [String: String]?) async throws
+  @MainActor func onCallRingingEnded(callId callIdArg: String) async throws
+  @MainActor func onCallConnected(callId callIdArg: String, withVideo withVideoArg: Bool, headers headersArg: [String: String]?) async throws
+  @MainActor func onCallReconnecting(callId callIdArg: String) async throws
+  @MainActor func onCallReconnected(callId callIdArg: String, withVideo withVideoArg: Bool) async throws
+  @MainActor func onCallDisconnecting(callId callIdArg: String) async throws
+  @MainActor func onCallDisconnected(callId callIdArg: String, reason reasonArg: CallDisconnectReasonDto, headers headersArg: [String: String]?) async throws
+  @MainActor func onCallFailed(callId callIdArg: String, code codeArg: Int64, message messageArg: String, headers headersArg: [String: String]?) async throws
+}
+class CallsFlutterApi: CallsFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: CallsMessagesPigeonCodec {
+    return CallsMessagesPigeonCodec.shared
+  }
+  @MainActor func onCallConnecting(callId callIdArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallConnecting\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallRinging(callId callIdArg: String, headers headersArg: [String: String]?) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallRinging\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg, headersArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallRingingEnded(callId callIdArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallRingingEnded\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallConnected(callId callIdArg: String, withVideo withVideoArg: Bool, headers headersArg: [String: String]?) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallConnected\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg, withVideoArg, headersArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallReconnecting(callId callIdArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallReconnecting\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallReconnected(callId callIdArg: String, withVideo withVideoArg: Bool) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallReconnected\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg, withVideoArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallDisconnecting(callId callIdArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallDisconnecting\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallDisconnected(callId callIdArg: String, reason reasonArg: CallDisconnectReasonDto, headers headersArg: [String: String]?) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallDisconnected\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg, reasonArg, headersArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  @MainActor func onCallFailed(callId callIdArg: String, code codeArg: Int64, message messageArg: String, headers headersArg: [String: String]?) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_calls.CallsFlutterApi.onCallFailed\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([callIdArg, codeArg, messageArg, headersArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
     }
   }
 }

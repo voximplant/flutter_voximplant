@@ -55,6 +55,10 @@ private func wrapError(_ error: Any) -> [Any?] {
   ]
 }
 
+private func createConnectionError(withChannelName channelName: String) -> PigeonError {
+  return PigeonError(code: "channel-error", message: "Unable to establish connection on channel: '\(channelName)'.", details: "")
+}
+
 enum CoreMessagesPigeonInternal {
   static func isNullish(_ value: Any?) -> Bool {
     guard let innerValue = value else {
@@ -67,6 +71,115 @@ enum CoreMessagesPigeonInternal {
 
     return innerValue is NSNull
   }
+  static func doubleEquals(_ lhs: Double, _ rhs: Double) -> Bool {
+    return (lhs.isNaN && rhs.isNaN) || lhs == rhs
+  }
+
+  static func doubleHash(_ value: Double, _ hasher: inout Hasher) {
+    if value.isNaN {
+      hasher.combine(0x7FF8000000000000)
+    } else {
+      // Normalize -0.0 to 0.0
+      hasher.combine(value == 0 ? 0 : value)
+    }
+  }
+
+  static func deepEquals(_ lhs: Any?, _ rhs: Any?) -> Bool {
+    let cleanLhs = nilOrValue(lhs) as Any?
+    let cleanRhs = nilOrValue(rhs) as Any?
+    switch (cleanLhs, cleanRhs) {
+    case (nil, nil):
+      return true
+
+    case (nil, _), (_, nil):
+      return false
+
+    case (let lhs as AnyObject, let rhs as AnyObject) where lhs === rhs:
+      return true
+
+    case is (Void, Void):
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Double], [Double]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !doubleEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsArray, let rhsArray) as ([Any?], [Any?]):
+      guard lhsArray.count == rhsArray.count else { return false }
+      for (index, element) in lhsArray.enumerated() {
+        if !deepEquals(element, rhsArray[index]) {
+          return false
+        }
+      }
+      return true
+
+    case (let lhsDictionary, let rhsDictionary) as ([AnyHashable: Any?], [AnyHashable: Any?]):
+      guard lhsDictionary.count == rhsDictionary.count else { return false }
+      for (lhsKey, lhsValue) in lhsDictionary {
+        var found = false
+        for (rhsKey, rhsValue) in rhsDictionary {
+          if deepEquals(lhsKey, rhsKey) {
+            if deepEquals(lhsValue, rhsValue) {
+              found = true
+              break
+            } else {
+              return false
+            }
+          }
+        }
+        if !found { return false }
+      }
+      return true
+
+    case (let lhs as Double, let rhs as Double):
+      return doubleEquals(lhs, rhs)
+
+    case (let lhsHashable, let rhsHashable) as (AnyHashable, AnyHashable):
+      return lhsHashable == rhsHashable
+
+    default:
+      return false
+    }
+  }
+
+  static func deepHash(value: Any?, hasher: inout Hasher) {
+    let cleanValue = nilOrValue(value) as Any?
+    if let cleanValue = cleanValue {
+      if let doubleValue = cleanValue as? Double {
+        doubleHash(doubleValue, &hasher)
+      } else if let valueList = cleanValue as? [Any?] {
+        for item in valueList {
+          deepHash(value: item, hasher: &hasher)
+        }
+      } else if let valueList = cleanValue as? [Double] {
+        for item in valueList {
+          doubleHash(item, &hasher)
+        }
+      } else if let valueDict = cleanValue as? [AnyHashable: Any?] {
+        var result = 0
+        for (key, value) in valueDict {
+          var entryKeyHasher = Hasher()
+          deepHash(value: key, hasher: &entryKeyHasher)
+          var entryValueHasher = Hasher()
+          deepHash(value: value, hasher: &entryValueHasher)
+          result = result &+ ((entryKeyHasher.finalize() &* 31) ^ entryValueHasher.finalize())
+        }
+        hasher.combine(result)
+      } else if let hashableValue = cleanValue as? AnyHashable {
+        hasher.combine(hashableValue)
+      } else {
+        hasher.combine(String(describing: cleanValue))
+      }
+    } else {
+      hasher.combine(0)
+    }
+  }
+
 }
 
 private func nilOrValue<T>(_ value: Any?) -> T? {
@@ -75,10 +188,267 @@ private func nilOrValue<T>(_ value: Any?) -> T? {
 }
 
 
+enum NodeDto: Int, CaseIterable {
+  case node1 = 0
+  case node2 = 1
+  case node3 = 2
+  case node4 = 3
+  case node5 = 4
+  case node6 = 5
+  case node7 = 6
+  case node8 = 7
+  case node9 = 8
+  case node10 = 9
+  case node11 = 10
+  case node12 = 11
+  case node13 = 12
+}
+
+enum MobileServicesDto: Int, CaseIterable {
+  case google = 0
+  case huawei = 1
+}
+
+enum ConnectionErrorDto: Int, CaseIterable {
+  case internalError = 0
+  case interrupted = 1
+  case invalidState = 2
+  case networkIssues = 3
+  case timeout = 4
+}
+
+enum DisconnectReasonDto: Int, CaseIterable {
+  case alreadyDisconnected = 0
+  case connectionLost = 1
+  case userInitiated = 2
+  case appMovedToBackground = 3
+}
+
+enum ClientStateKindDto: Int, CaseIterable {
+  case disconnected = 0
+  case connecting = 1
+  case connected = 2
+  case disconnecting = 3
+  case loggingIn = 4
+  case loggedIn = 5
+  case reconnecting = 6
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct ConnectOptionsDto: Hashable, CustomStringConvertible {
+  var node: NodeDto
+  var gateways: [String]
+  var services: MobileServicesDto? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ConnectOptionsDto? {
+    let node = pigeonVar_list[0] as! NodeDto
+    let gateways = pigeonVar_list[1] as! [String]
+    let services: MobileServicesDto? = nilOrValue(pigeonVar_list[2])
+
+    return ConnectOptionsDto(
+      node: node,
+      gateways: gateways,
+      services: services
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      node,
+      gateways,
+      services,
+    ]
+  }
+  static func == (lhs: ConnectOptionsDto, rhs: ConnectOptionsDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CoreMessagesPigeonInternal.deepEquals(lhs.node, rhs.node) && CoreMessagesPigeonInternal.deepEquals(lhs.gateways, rhs.gateways) && CoreMessagesPigeonInternal.deepEquals(lhs.services, rhs.services)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("ConnectOptionsDto")
+    CoreMessagesPigeonInternal.deepHash(value: node, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: gateways, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: services, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "ConnectOptionsDto(node: \(String(describing: node)), gateways: \(String(describing: gateways)), services: \(String(describing: services)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct ClientStateDto: Hashable, CustomStringConvertible {
+  var kind: ClientStateKindDto
+  var disconnectReason: DisconnectReasonDto? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ClientStateDto? {
+    let kind = pigeonVar_list[0] as! ClientStateKindDto
+    let disconnectReason: DisconnectReasonDto? = nilOrValue(pigeonVar_list[1])
+
+    return ClientStateDto(
+      kind: kind,
+      disconnectReason: disconnectReason
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      kind,
+      disconnectReason,
+    ]
+  }
+  static func == (lhs: ClientStateDto, rhs: ClientStateDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CoreMessagesPigeonInternal.deepEquals(lhs.kind, rhs.kind) && CoreMessagesPigeonInternal.deepEquals(lhs.disconnectReason, rhs.disconnectReason)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("ClientStateDto")
+    CoreMessagesPigeonInternal.deepHash(value: kind, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: disconnectReason, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "ClientStateDto(kind: \(String(describing: kind)), disconnectReason: \(String(describing: disconnectReason)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct LoginDataDto: Hashable, CustomStringConvertible {
+  var displayName: String? = nil
+  var accessToken: String
+  var refreshToken: String
+  var accessTokenLifetimeSeconds: Int64
+  var refreshTokenLifetimeSeconds: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LoginDataDto? {
+    let displayName: String? = nilOrValue(pigeonVar_list[0])
+    let accessToken = pigeonVar_list[1] as! String
+    let refreshToken = pigeonVar_list[2] as! String
+    let accessTokenLifetimeSeconds = pigeonVar_list[3] as! Int64
+    let refreshTokenLifetimeSeconds = pigeonVar_list[4] as! Int64
+
+    return LoginDataDto(
+      displayName: displayName,
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      accessTokenLifetimeSeconds: accessTokenLifetimeSeconds,
+      refreshTokenLifetimeSeconds: refreshTokenLifetimeSeconds
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      displayName,
+      accessToken,
+      refreshToken,
+      accessTokenLifetimeSeconds,
+      refreshTokenLifetimeSeconds,
+    ]
+  }
+  static func == (lhs: LoginDataDto, rhs: LoginDataDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return CoreMessagesPigeonInternal.deepEquals(lhs.displayName, rhs.displayName) && CoreMessagesPigeonInternal.deepEquals(lhs.accessToken, rhs.accessToken) && CoreMessagesPigeonInternal.deepEquals(lhs.refreshToken, rhs.refreshToken) && CoreMessagesPigeonInternal.deepEquals(lhs.accessTokenLifetimeSeconds, rhs.accessTokenLifetimeSeconds) && CoreMessagesPigeonInternal.deepEquals(lhs.refreshTokenLifetimeSeconds, rhs.refreshTokenLifetimeSeconds)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LoginDataDto")
+    CoreMessagesPigeonInternal.deepHash(value: displayName, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: accessToken, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: refreshToken, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: accessTokenLifetimeSeconds, hasher: &hasher)
+    CoreMessagesPigeonInternal.deepHash(value: refreshTokenLifetimeSeconds, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "LoginDataDto(displayName: \(String(describing: displayName)), accessToken: \(String(describing: accessToken)), refreshToken: \(String(describing: refreshToken)), accessTokenLifetimeSeconds: \(String(describing: accessTokenLifetimeSeconds)), refreshTokenLifetimeSeconds: \(String(describing: refreshTokenLifetimeSeconds)))"
+  }
+}
+
 private class CoreMessagesPigeonCodecReader: FlutterStandardReader {
+  override func readValue(ofType type: UInt8) -> Any? {
+    switch type {
+    case 129:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return NodeDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 130:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return MobileServicesDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 131:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return ConnectionErrorDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 132:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return DisconnectReasonDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 133:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return ClientStateKindDto(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 134:
+      return ConnectOptionsDto.fromList(self.readValue() as! [Any?])
+    case 135:
+      return ClientStateDto.fromList(self.readValue() as! [Any?])
+    case 136:
+      return LoginDataDto.fromList(self.readValue() as! [Any?])
+    default:
+      return super.readValue(ofType: type)
+    }
+  }
 }
 
 private class CoreMessagesPigeonCodecWriter: FlutterStandardWriter {
+  override func writeValue(_ value: Any) {
+    if let value = value as? NodeDto {
+      super.writeByte(129)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? MobileServicesDto {
+      super.writeByte(130)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? ConnectionErrorDto {
+      super.writeByte(131)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? DisconnectReasonDto {
+      super.writeByte(132)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? ClientStateKindDto {
+      super.writeByte(133)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? ConnectOptionsDto {
+      super.writeByte(134)
+      super.writeValue(value.toList())
+    } else if let value = value as? ClientStateDto {
+      super.writeByte(135)
+      super.writeValue(value.toList())
+    } else if let value = value as? LoginDataDto {
+      super.writeByte(136)
+      super.writeValue(value.toList())
+    } else {
+      super.writeValue(value)
+    }
+  }
 }
 
 private class CoreMessagesPigeonCodecReaderWriter: FlutterStandardReaderWriter {
@@ -94,6 +464,7 @@ private class CoreMessagesPigeonCodecReaderWriter: FlutterStandardReaderWriter {
 class CoreMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
   static let shared = CoreMessagesPigeonCodec(readerWriter: CoreMessagesPigeonCodecReaderWriter())
 }
+
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol CoreHostApi {
@@ -118,6 +489,194 @@ class CoreHostApiSetup {
       }
     } else {
       initializeChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol ClientHostApi {
+  func readClientState() throws -> ClientStateDto
+  func connect(options: ConnectOptionsDto) async throws
+  func disconnect() throws
+  func loginWithPassword(username: String, password: String) async throws -> LoginDataDto
+  func loginWithAccessToken(username: String, accessToken: String) async throws -> LoginDataDto
+  func requestOneTimeKey(username: String) async throws -> String
+  func loginWithOneTimeKey(username: String, hash: String) async throws -> LoginDataDto
+  func refreshTokens(username: String, refreshToken: String) async throws -> LoginDataDto
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class ClientHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { CoreMessagesPigeonCodec.shared }
+  /// Sets up an instance of `ClientHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: ClientHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let readClientStateChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.readClientState\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readClientStateChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.readClientState()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      readClientStateChannel.setMessageHandler(nil)
+    }
+    let connectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.connect\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      connectChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let optionsArg = args[0] as! ConnectOptionsDto
+        Task { @MainActor in
+          do {
+            try await api.connect(options: optionsArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      connectChannel.setMessageHandler(nil)
+    }
+    let disconnectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.disconnect\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disconnectChannel.setMessageHandler { _, reply in
+        do {
+          try api.disconnect()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      disconnectChannel.setMessageHandler(nil)
+    }
+    let loginWithPasswordChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithPassword\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      loginWithPasswordChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let usernameArg = args[0] as! String
+        let passwordArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.loginWithPassword(username: usernameArg, password: passwordArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      loginWithPasswordChannel.setMessageHandler(nil)
+    }
+    let loginWithAccessTokenChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithAccessToken\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      loginWithAccessTokenChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let usernameArg = args[0] as! String
+        let accessTokenArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.loginWithAccessToken(username: usernameArg, accessToken: accessTokenArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      loginWithAccessTokenChannel.setMessageHandler(nil)
+    }
+    let requestOneTimeKeyChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.requestOneTimeKey\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      requestOneTimeKeyChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let usernameArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.requestOneTimeKey(username: usernameArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      requestOneTimeKeyChannel.setMessageHandler(nil)
+    }
+    let loginWithOneTimeKeyChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithOneTimeKey\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      loginWithOneTimeKeyChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let usernameArg = args[0] as! String
+        let hashArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.loginWithOneTimeKey(username: usernameArg, hash: hashArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      loginWithOneTimeKeyChannel.setMessageHandler(nil)
+    }
+    let refreshTokensChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.refreshTokens\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      refreshTokensChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let usernameArg = args[0] as! String
+        let refreshTokenArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.refreshTokens(username: usernameArg, refreshToken: refreshTokenArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      refreshTokensChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol ClientFlutterApiProtocol {
+  @MainActor func onClientStateChanged(state stateArg: ClientStateDto) async throws
+}
+class ClientFlutterApi: ClientFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: CoreMessagesPigeonCodec {
+    return CoreMessagesPigeonCodec.shared
+  }
+  @MainActor func onClientStateChanged(state stateArg: ClientStateDto) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.flutter_voximplant_core.ClientFlutterApi.onClientStateChanged\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([stateArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
     }
   }
 }

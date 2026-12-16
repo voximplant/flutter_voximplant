@@ -13,7 +13,16 @@ import io.flutter.plugin.common.StandardMethodCodec
 import io.flutter.plugin.common.StandardMessageCodec
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 private object CoreMessagesPigeonUtils {
+
+  fun createConnectionError(channelName: String): FlutterError {
+    return FlutterError("channel-error",  "Unable to establish connection on channel: '$channelName'.", "")  }
 
   fun wrapResult(result: Any?): List<Any?> {
     return listOf(result)
@@ -34,6 +43,150 @@ private object CoreMessagesPigeonUtils {
       )
     }
   }
+  fun doubleEquals(a: Double, b: Double): Boolean {
+    // Normalize -0.0 to 0.0 and handle NaN equality.
+    return (if (a == 0.0) 0.0 else a) == (if (b == 0.0) 0.0 else b) || (a.isNaN() && b.isNaN())
+  }
+
+  fun floatEquals(a: Float, b: Float): Boolean {
+    // Normalize -0.0 to 0.0 and handle NaN equality.
+    return (if (a == 0.0f) 0.0f else a) == (if (b == 0.0f) 0.0f else b) || (a.isNaN() && b.isNaN())
+  }
+
+  fun doubleHash(d: Double): Int {
+    // Normalize -0.0 to 0.0 and handle NaN to ensure consistent hash codes.
+    val normalized = if (d == 0.0) 0.0 else d
+    val bits = java.lang.Double.doubleToLongBits(normalized)
+    return (bits xor (bits ushr 32)).toInt()
+  }
+
+  fun floatHash(f: Float): Int {
+    // Normalize -0.0 to 0.0 and handle NaN to ensure consistent hash codes.
+    val normalized = if (f == 0.0f) 0.0f else f
+    return java.lang.Float.floatToIntBits(normalized)
+  }
+
+  fun deepEquals(a: Any?, b: Any?): Boolean {
+    if (a === b) {
+      return true
+    }
+    if (a == null || b == null) {
+      return false
+    }
+    if (a is ByteArray && b is ByteArray) {
+      return a.contentEquals(b)
+    }
+    if (a is IntArray && b is IntArray) {
+      return a.contentEquals(b)
+    }
+    if (a is LongArray && b is LongArray) {
+      return a.contentEquals(b)
+    }
+    if (a is DoubleArray && b is DoubleArray) {
+      if (a.size != b.size) return false
+      for (i in a.indices) {
+        if (!doubleEquals(a[i], b[i])) return false
+      }
+      return true
+    }
+    if (a is FloatArray && b is FloatArray) {
+      if (a.size != b.size) return false
+      for (i in a.indices) {
+        if (!floatEquals(a[i], b[i])) return false
+      }
+      return true
+    }
+    if (a is Array<*> && b is Array<*>) {
+      if (a.size != b.size) return false
+      for (i in a.indices) {
+        if (!deepEquals(a[i], b[i])) return false
+      }
+      return true
+    }
+    if (a is List<*> && b is List<*>) {
+      if (a.size != b.size) return false
+      val iterA = a.iterator()
+      val iterB = b.iterator()
+      while (iterA.hasNext() && iterB.hasNext()) {
+        if (!deepEquals(iterA.next(), iterB.next())) return false
+      }
+      return true
+    }
+    if (a is Map<*, *> && b is Map<*, *>) {
+      if (a.size != b.size) return false
+      for (entry in a) {
+        val key = entry.key
+        var found = false
+        for (bEntry in b) {
+          if (deepEquals(key, bEntry.key)) {
+            if (deepEquals(entry.value, bEntry.value)) {
+              found = true
+              break
+            } else {
+              return false
+            }
+          }
+        }
+        if (!found) return false
+      }
+      return true
+    }
+    if (a is Double && b is Double) {
+      return doubleEquals(a, b)
+    }
+    if (a is Float && b is Float) {
+      return floatEquals(a, b)
+    }
+    return a == b
+  }
+
+  fun deepHash(value: Any?): Int {
+    return when (value) {
+      null -> 0
+      is ByteArray -> value.contentHashCode()
+      is IntArray -> value.contentHashCode()
+      is LongArray -> value.contentHashCode()
+      is DoubleArray -> {
+        var result = 1
+        for (item in value) {
+          result = 31 * result + doubleHash(item)
+        }
+        result
+      }
+      is FloatArray -> {
+        var result = 1
+        for (item in value) {
+          result = 31 * result + floatHash(item)
+        }
+        result
+      }
+      is Array<*> -> {
+        var result = 1
+        for (item in value) {
+          result = 31 * result + deepHash(item)
+        }
+        result
+      }
+      is List<*> -> {
+        var result = 1
+        for (item in value) {
+          result = 31 * result + deepHash(item)
+        }
+        result
+      }
+      is Map<*, *> -> {
+        var result = 0
+        for (entry in value) {
+          result += ((deepHash(entry.key) * 31) xor deepHash(entry.value))
+        }
+        result
+      }
+      is Double -> doubleHash(value)
+      is Float -> floatHash(value)
+      else -> value.hashCode()
+    }
+  }
+
 }
 
 /**
@@ -47,14 +200,316 @@ class FlutterError (
   override val message: String? = null,
   val details: Any? = null
 ) : RuntimeException()
-private open class CoreMessagesPigeonCodec : StandardMessageCodec() {
-  override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
-    return     super.readValueOfType(type, buffer)
-  }
-  override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
-    super.writeValue(stream, value)
+
+enum class NodeDto(val raw: Int) {
+  NODE1(0),
+  NODE2(1),
+  NODE3(2),
+  NODE4(3),
+  NODE5(4),
+  NODE6(5),
+  NODE7(6),
+  NODE8(7),
+  NODE9(8),
+  NODE10(9),
+  NODE11(10),
+  NODE12(11),
+  NODE13(12);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): NodeDto? {
+      return pigeonValues.getOrNull(raw)
+    }
   }
 }
+
+enum class MobileServicesDto(val raw: Int) {
+  GOOGLE(0),
+  HUAWEI(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): MobileServicesDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class ConnectionErrorDto(val raw: Int) {
+  INTERNAL_ERROR(0),
+  INTERRUPTED(1),
+  INVALID_STATE(2),
+  NETWORK_ISSUES(3),
+  TIMEOUT(4);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ConnectionErrorDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class DisconnectReasonDto(val raw: Int) {
+  ALREADY_DISCONNECTED(0),
+  CONNECTION_LOST(1),
+  USER_INITIATED(2),
+  APP_MOVED_TO_BACKGROUND(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): DisconnectReasonDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class ClientStateKindDto(val raw: Int) {
+  DISCONNECTED(0),
+  CONNECTING(1),
+  CONNECTED(2),
+  DISCONNECTING(3),
+  LOGGING_IN(4),
+  LOGGED_IN(5),
+  RECONNECTING(6);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ClientStateKindDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ConnectOptionsDto (
+  val node: NodeDto,
+  val gateways: List<String>,
+  val services: MobileServicesDto? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ConnectOptionsDto {
+      val node = pigeonVar_list[0] as NodeDto
+      val gateways = pigeonVar_list[1] as List<String>
+      val services = pigeonVar_list[2] as MobileServicesDto?
+      return ConnectOptionsDto(node, gateways, services)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      node,
+      gateways,
+      services,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ConnectOptionsDto
+    return CoreMessagesPigeonUtils.deepEquals(this.node, other.node) && CoreMessagesPigeonUtils.deepEquals(this.gateways, other.gateways) && CoreMessagesPigeonUtils.deepEquals(this.services, other.services)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.node)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.gateways)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.services)
+    return result
+  }
+  override fun toString(): String {
+    return "ConnectOptionsDto(node=$node, gateways=$gateways, services=$services)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ClientStateDto (
+  val kind: ClientStateKindDto,
+  val disconnectReason: DisconnectReasonDto? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ClientStateDto {
+      val kind = pigeonVar_list[0] as ClientStateKindDto
+      val disconnectReason = pigeonVar_list[1] as DisconnectReasonDto?
+      return ClientStateDto(kind, disconnectReason)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      kind,
+      disconnectReason,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ClientStateDto
+    return CoreMessagesPigeonUtils.deepEquals(this.kind, other.kind) && CoreMessagesPigeonUtils.deepEquals(this.disconnectReason, other.disconnectReason)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.kind)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.disconnectReason)
+    return result
+  }
+  override fun toString(): String {
+    return "ClientStateDto(kind=$kind, disconnectReason=$disconnectReason)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class LoginDataDto (
+  val displayName: String? = null,
+  val accessToken: String,
+  val refreshToken: String,
+  val accessTokenLifetimeSeconds: Long,
+  val refreshTokenLifetimeSeconds: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LoginDataDto {
+      val displayName = pigeonVar_list[0] as String?
+      val accessToken = pigeonVar_list[1] as String
+      val refreshToken = pigeonVar_list[2] as String
+      val accessTokenLifetimeSeconds = pigeonVar_list[3] as Long
+      val refreshTokenLifetimeSeconds = pigeonVar_list[4] as Long
+      return LoginDataDto(displayName, accessToken, refreshToken, accessTokenLifetimeSeconds, refreshTokenLifetimeSeconds)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      displayName,
+      accessToken,
+      refreshToken,
+      accessTokenLifetimeSeconds,
+      refreshTokenLifetimeSeconds,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LoginDataDto
+    return CoreMessagesPigeonUtils.deepEquals(this.displayName, other.displayName) && CoreMessagesPigeonUtils.deepEquals(this.accessToken, other.accessToken) && CoreMessagesPigeonUtils.deepEquals(this.refreshToken, other.refreshToken) && CoreMessagesPigeonUtils.deepEquals(this.accessTokenLifetimeSeconds, other.accessTokenLifetimeSeconds) && CoreMessagesPigeonUtils.deepEquals(this.refreshTokenLifetimeSeconds, other.refreshTokenLifetimeSeconds)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.displayName)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.accessToken)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.refreshToken)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.accessTokenLifetimeSeconds)
+    result = 31 * result + CoreMessagesPigeonUtils.deepHash(this.refreshTokenLifetimeSeconds)
+    return result
+  }
+  override fun toString(): String {
+    return "LoginDataDto(displayName=$displayName, accessToken=$accessToken, refreshToken=$refreshToken, accessTokenLifetimeSeconds=$accessTokenLifetimeSeconds, refreshTokenLifetimeSeconds=$refreshTokenLifetimeSeconds)"
+  }
+}
+private open class CoreMessagesPigeonCodec : StandardMessageCodec() {
+  override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
+    return when (type) {
+      129.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          NodeDto.ofRaw(it.toInt())
+        }
+      }
+      130.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          MobileServicesDto.ofRaw(it.toInt())
+        }
+      }
+      131.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          ConnectionErrorDto.ofRaw(it.toInt())
+        }
+      }
+      132.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          DisconnectReasonDto.ofRaw(it.toInt())
+        }
+      }
+      133.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          ClientStateKindDto.ofRaw(it.toInt())
+        }
+      }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ConnectOptionsDto.fromList(it)
+        }
+      }
+      135.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ClientStateDto.fromList(it)
+        }
+      }
+      136.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          LoginDataDto.fromList(it)
+        }
+      }
+      else -> super.readValueOfType(type, buffer)
+    }
+  }
+  override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
+    when (value) {
+      is NodeDto -> {
+        stream.write(129)
+        writeValue(stream, value.raw.toLong())
+      }
+      is MobileServicesDto -> {
+        stream.write(130)
+        writeValue(stream, value.raw.toLong())
+      }
+      is ConnectionErrorDto -> {
+        stream.write(131)
+        writeValue(stream, value.raw.toLong())
+      }
+      is DisconnectReasonDto -> {
+        stream.write(132)
+        writeValue(stream, value.raw.toLong())
+      }
+      is ClientStateKindDto -> {
+        stream.write(133)
+        writeValue(stream, value.raw.toLong())
+      }
+      is ConnectOptionsDto -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is ClientStateDto -> {
+        stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is LoginDataDto -> {
+        stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      else -> super.writeValue(stream, value)
+    }
+  }
+}
+
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface CoreHostApi {
@@ -84,6 +539,207 @@ interface CoreHostApi {
         } else {
           channel.setMessageHandler(null)
         }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface ClientHostApi {
+  fun readClientState(): ClientStateDto
+  suspend fun connect(options: ConnectOptionsDto)
+  fun disconnect()
+  suspend fun loginWithPassword(username: String, password: String): LoginDataDto
+  suspend fun loginWithAccessToken(username: String, accessToken: String): LoginDataDto
+  suspend fun requestOneTimeKey(username: String): String
+  suspend fun loginWithOneTimeKey(username: String, hash: String): LoginDataDto
+  suspend fun refreshTokens(username: String, refreshToken: String): LoginDataDto
+
+  companion object {
+    /** The codec used by ClientHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      CoreMessagesPigeonCodec()
+    }
+    /** Sets up an instance of `ClientHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: ClientHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.readClientState$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.readClientState())
+            } catch (exception: Throwable) {
+              CoreMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.connect$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val optionsArg = args[0] as ConnectOptionsDto
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.connect(optionsArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.disconnect$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.disconnect()
+              listOf(null)
+            } catch (exception: Throwable) {
+              CoreMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithPassword$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usernameArg = args[0] as String
+            val passwordArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.loginWithPassword(usernameArg, passwordArg))
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithAccessToken$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usernameArg = args[0] as String
+            val accessTokenArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.loginWithAccessToken(usernameArg, accessTokenArg))
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.requestOneTimeKey$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usernameArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.requestOneTimeKey(usernameArg))
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.loginWithOneTimeKey$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usernameArg = args[0] as String
+            val hashArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.loginWithOneTimeKey(usernameArg, hashArg))
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_voximplant_core.ClientHostApi.refreshTokens$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usernameArg = args[0] as String
+            val refreshTokenArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.refreshTokens(usernameArg, refreshTokenArg))
+              } catch (exception: Throwable) {
+                CoreMessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class ClientFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by ClientFlutterApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      CoreMessagesPigeonCodec()
+    }
+  }
+  suspend fun onClientStateChanged(stateArg: ClientStateDto)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    return suspendCancellableCoroutine { continuation ->
+      val channelName = "dev.flutter.pigeon.flutter_voximplant_core.ClientFlutterApi.onClientStateChanged$separatedMessageChannelSuffix"
+      val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+      channel.send(listOf(stateArg)) {
+        if (it is List<*>) {
+          if (it.size > 1) {
+            continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))
+          } else {
+            continuation.resume(Unit)
+          }
+        } else {
+          continuation.resumeWithException(CoreMessagesPigeonUtils.createConnectionError(channelName))
+        } 
       }
     }
   }
