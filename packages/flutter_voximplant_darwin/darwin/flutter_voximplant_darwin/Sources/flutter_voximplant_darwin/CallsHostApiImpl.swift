@@ -8,6 +8,7 @@
 import Foundation
 #if os(iOS)
 import VoximplantCalls
+import VoximplantCore
 #endif
 
 final class CallsHostApiImpl: NSObject, CallsHostApi {
