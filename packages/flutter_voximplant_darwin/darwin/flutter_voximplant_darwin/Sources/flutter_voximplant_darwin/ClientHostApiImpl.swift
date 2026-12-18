@@ -336,13 +336,16 @@ final class ClientHostApiImpl: NSObject, ClientHostApi, VIClientSessionDelegate 
 
   private static func pushPayload(from payloadJson: String) throws -> [AnyHashable: Any] {
     guard let data = payloadJson.data(using: .utf8),
-          let object = try? JSONSerialization.jsonObject(with: data),
-          let payload = object as? [AnyHashable: Any] else {
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw PigeonError(
         code: "internalError",
         message: "Push payload is not a JSON object",
         details: nil
       )
+    }
+    var payload: [AnyHashable: Any] = [:]
+    for (key, value) in object {
+      payload[AnyHashable(key)] = value
     }
     return payload
   }
