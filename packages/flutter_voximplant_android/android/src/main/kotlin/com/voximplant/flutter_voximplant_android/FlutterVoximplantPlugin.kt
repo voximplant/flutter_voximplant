@@ -5,6 +5,7 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 class FlutterVoximplantPlugin : FlutterPlugin {
 
   private var clientApi: ClientHostApiImpl? = null
+  private var callsApi: CallsHostApiImpl? = null
 
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     val api = CoreHostApiImpl(binding.applicationContext)
@@ -13,9 +14,17 @@ class FlutterVoximplantPlugin : FlutterPlugin {
 
     clientApi = ClientHostApiImpl(binding.binaryMessenger)
     ClientHostApi.setUp(binding.binaryMessenger, clientApi)
+
+    callsApi = CallsHostApiImpl(binding.binaryMessenger)
+    CallsHostApi.setUp(binding.binaryMessenger, callsApi)
+    callsApi?.initialize()
   }
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+    CallsHostApi.setUp(binding.binaryMessenger, null)
+    callsApi?.dispose()
+    callsApi = null
+
     ClientHostApi.setUp(binding.binaryMessenger, null)
     clientApi?.dispose()
     clientApi = null

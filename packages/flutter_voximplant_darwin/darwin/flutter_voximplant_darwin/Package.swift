@@ -17,7 +17,7 @@ let package = Package(
     .package(name: "FlutterFramework", path: "../FlutterFramework"),
     .package(
       url: "https://github.com/voximplant/ios-sdk-releases.git",
-      exact: "3.5.0"
+      exact: "3.6.0"
     ),
   ],
   targets: [
@@ -26,6 +26,7 @@ let package = Package(
       dependencies: [
         .product(name: "FlutterFramework", package: "FlutterFramework"),
         .product(name: "VoximplantCore", package: "ios-sdk-releases"),
+        .product(name: "VoximplantCalls", package: "ios-sdk-releases"),
       ],
       path: "Sources/flutter_voximplant_darwin",
       resources: [
